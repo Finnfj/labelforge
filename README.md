@@ -43,10 +43,13 @@ Working today:
   happens to have, which is not the same font on Windows, Linux and Android
 - Barcodes (Code 128/39, EAN-8/13, ITF-14, GS1-128, Data Matrix) and QR codes,
   rendered at whole-dot module widths with proper quiet zones
-- Image upload with a line-art/photo choice that decides between hard thresholding
-  and dithering, plus per-image threshold, dither algorithm (Floyd–Steinberg,
-  Atkinson or ordered Bayer), diffusion strength, brightness, contrast and inversion
-  — see `docs/RENDERING.md` for which to reach for when a photo prints muddy
+- Add an image with the **Image** button, or paste a screenshot or copied image
+  with the browser’s **Paste** command (Ctrl+V or Command+V) when not editing text.
+  Both start in Photo mode (dithering); switch to Line art for hard thresholding.
+  The Inspector offers fit, threshold, dither algorithm (Floyd–Steinberg, Atkinson,
+  or ordered Bayer), diffusion strength, brightness, contrast, and inversion.
+  Clipboard image support can vary by browser and device. See `docs/RENDERING.md`
+  for tips on printing photos.
 - A 70-symbol library drawn for thermal output, grouped and including the full
   copyright/copyleft/Creative Commons family
 - Templates, plus self-contained JSON export/import with images inlined
