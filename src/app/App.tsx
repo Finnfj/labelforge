@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { DraftElement } from '../model/labelDoc'
 import { STOCK_PRESETS, findPreset } from '../model/presets'
 import { mmToDots } from '../model/units'
 import { EditorCanvas } from '../editor/EditorCanvas'
@@ -14,7 +15,7 @@ import { useDiagnosticFlags } from './useDiagnosticFlags'
 import { useElementWidth } from './useElementWidth'
 import { clampEditZoom, fitScale, wheelZoomFactor } from './zoom'
 import { REPO_URL } from './links'
-import { resolveAssetUrl } from '../storage/assets'
+import { putAsset, resolveAssetUrl } from '../storage/assets'
 import { registerStoredFonts } from '../storage/fonts'
 import { placeForTurnedView } from '../editor/insertPlacement'
 import { Shortcuts } from '../editor/panels/Shortcuts'
@@ -46,6 +47,19 @@ type EditZoom = 'fit' | number
  */
 const ZOOM_KEY_STEP = 1.25
 
+async function validateImage(file: File) {
+  const url = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+  } catch {
+    throw new Error('Image could not be loaded.')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 export default function App() {
   const editor = useLabelEditor()
   const diagnostics = useDiagnosticFlags()
@@ -66,6 +80,7 @@ export default function App() {
    */
   const [turned, setTurned] = useState(false)
   const stageRef = useRef<HTMLDivElement>(null)
+  const canvasTextEditing = useRef(false)
   const stageWidth = useElementWidth(stageRef)
   /**
    * The zoom as a number, for the handlers that scale it rather than set it.
@@ -103,6 +118,43 @@ export default function App() {
   // Dimensions are the preset's to define; "Custom…" hands them back to the user.
   const isPreset = editor.doc.size.presetId != null
 
+  const { addElement, canPaste, paste } = editor
+  const labelHeightMm = editor.doc.size.heightMm
+  const place = useCallback(
+    (draft: DraftElement) => (turned ? placeForTurnedView(draft, labelHeightMm) : draft),
+    [turned, labelHeightMm],
+  )
+  const [imageError, setImageError] = useState<string | null>(null)
+  const addImage = useCallback(
+    async (file: File) => {
+      setImageError(null)
+      try {
+        // Storing a blob alone does not prove it can be rendered; leave history
+        // and selection untouched until the browser can decode it.
+        await validateImage(file)
+        const assetId = await putAsset(file)
+        // A photo thresholded flat can become unrecognisable. Line art dithered
+        // is only a bit noisy, and the Inspector can switch modes either way.
+        addElement(
+          place({
+            kind: 'image',
+            assetId,
+            mode: 'photo',
+            fit: 'contain',
+            x: 2,
+            y: 2,
+            widthMm: 20,
+            heightMm: 20,
+            rotation: 0,
+          }),
+        )
+      } catch (error) {
+        setImageError(error instanceof Error ? error.message : String(error))
+      }
+    },
+    [addElement, place],
+  )
+
   // Added fonts survive a reload in IndexedDB but not in the browser's font set,
   // so a label using one would render as a fallback until it was added again.
   // Re-registering them at startup is what makes them persist.
@@ -125,9 +177,8 @@ export default function App() {
 
       const meta = event.ctrlKey || event.metaKey
       const key = event.key.toLowerCase()
-      // Every branch that acts calls preventDefault, because most of these are
-      // browser shortcuts too: unhandled, Ctrl+- shrinks the whole page and Ctrl+V
-      // fires a paste event at the document.
+      // Keep the browser from also acting on handled shortcuts (e.g. zooming the
+      // page on Ctrl+-). Leave Ctrl+V alone so it delivers the clipboard payload.
       const handled = () => event.preventDefault()
 
       if (meta && key === 'z') {
@@ -145,9 +196,6 @@ export default function App() {
       } else if (meta && key === 'x') {
         handled()
         editor.cutSelected()
-      } else if (meta && key === 'v') {
-        handled()
-        editor.paste()
       } else if (meta && key === 'd') {
         handled()
         editor.duplicateSelected()
@@ -172,6 +220,33 @@ export default function App() {
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [editor])
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target
+      if (
+        event.defaultPrevented ||
+        canvasTextEditing.current ||
+        (target instanceof HTMLElement &&
+          (target.matches('input, textarea, select') || target.isContentEditable))
+      ) {
+        return
+      }
+
+      const image = Array.from(event.clipboardData?.files ?? []).find((file) =>
+        file.type.startsWith('image/'),
+      )
+      if (image) {
+        event.preventDefault()
+        void addImage(image)
+      } else if (canPaste) {
+        event.preventDefault()
+        paste()
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [addImage, canPaste, paste])
 
   /**
    * Ctrl+scroll, and a trackpad pinch, zoom the editor instead of the page.
@@ -294,14 +369,7 @@ export default function App() {
             the right. `min-width: 0` on the toolbar is what makes it wrap instead
             of pushing the selects off the end. */}
         <div className="design__controls">
-          <Toolbar
-            editor={editor}
-            // Inserting into a turned canvas should give what the button implies:
-            // something upright, on the label. See editor/insertPlacement.ts.
-            place={
-              turned ? (draft) => placeForTurnedView(draft, editor.doc.size.heightMm) : undefined
-            }
-          />
+          <Toolbar editor={editor} place={place} onImageFile={addImage} imageError={imageError} />
           {/*
             Both are view controls, not document ones — hence their place here rather
             than in the label-size panel above, which is about the label itself.
@@ -354,6 +422,9 @@ export default function App() {
               turned={turned}
               onSelect={editor.select}
               onUpdate={editor.updateElement}
+              onTextEditingChange={(editing) => {
+                canvasTextEditing.current = editing
+              }}
               resolveAsset={resolveAssetUrl}
             />
           </div>

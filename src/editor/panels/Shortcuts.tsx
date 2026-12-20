@@ -17,7 +17,7 @@ const GROUPS: Array<{ heading: string; keys: Array<[string, string]> }> = [
     keys: [
       ['Ctrl+C', 'Copy'],
       ['Ctrl+X', 'Cut'],
-      ['Ctrl+V', 'Paste'],
+      ['Ctrl+V', 'Paste a clipboard image or copied element'],
       ['Ctrl+D', 'Duplicate'],
       ['Delete', 'Remove the selection'],
     ],

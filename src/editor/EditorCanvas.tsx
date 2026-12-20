@@ -24,6 +24,7 @@ export interface EditorCanvasProps {
   turned?: boolean
   onSelect(id: string | null): void
   onUpdate(id: string, patch: ElementPatch, options?: { transient?: boolean }): void
+  onTextEditingChange?(editing: boolean): void
   resolveAsset?: AssetResolver
   /** Called with the Fabric instance once it exists. Used by tests. */
   onReady?(canvas: Canvas): void
@@ -36,6 +37,7 @@ export function EditorCanvas({
   turned = false,
   onSelect,
   onUpdate,
+  onTextEditingChange,
   resolveAsset,
   onReady,
 }: EditorCanvasProps) {
@@ -48,8 +50,8 @@ export function EditorCanvas({
    * them as effect dependencies would tear down and rebuild the canvas on every
    * render, which loses the selection and cancels any drag in progress.
    */
-  const handlers = useRef({ doc, onSelect, onUpdate, onReady })
-  handlers.current = { doc, onSelect, onUpdate, onReady }
+  const handlers = useRef({ doc, onSelect, onUpdate, onTextEditingChange, onReady })
+  handlers.current = { doc, onSelect, onUpdate, onTextEditingChange, onReady }
 
   const widthDots = mmToDots(doc.size.widthMm)
   const heightDots = mmToDots(doc.size.heightMm)
@@ -117,9 +119,15 @@ export function EditorCanvas({
     // Keystrokes are transient so a sentence is one undo step, not thirty; the
     // commit happens when editing ends.
     canvas.on('text:changed', (event) => readText(event, true))
-    canvas.on('text:editing:exited', (event) => readText(event, false))
+    // Fabric's editing session can outlast focus on its hidden textarea.
+    canvas.on('text:editing:entered', () => handlers.current.onTextEditingChange?.(true))
+    canvas.on('text:editing:exited', (event) => {
+      handlers.current.onTextEditingChange?.(false)
+      readText(event, false)
+    })
 
     return () => {
+      handlers.current.onTextEditingChange?.(false)
       canvasRef.current = null
       void canvas.dispose().then(() => mount.remove())
     }

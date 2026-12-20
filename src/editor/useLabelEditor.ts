@@ -80,7 +80,7 @@ export function useLabelEditor(): LabelEditor {
   const past = useRef<LabelDoc[]>([])
   const future = useRef<LabelDoc[]>([])
   /**
-   * The clipboard, in app rather than in the system.
+   * The in-app clipboard for LabelForge elements, separate from system images.
    *
    * A `LabelElement` is a plain object, so the system clipboard could carry it as
    * JSON — but reading that back needs an async permission prompt the user did not

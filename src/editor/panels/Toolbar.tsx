@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import type { DraftElement } from '../../model/labelDoc'
 import { iconsByGroup, iconToSvg } from '../../render/icons'
-import { putAsset } from '../../storage/assets'
 import type { LabelEditor } from '../useLabelEditor'
 import {
   BackwardIcon,
@@ -40,49 +39,22 @@ const NEW_TEXT = {
 export function Toolbar({
   editor,
   place,
+  onImageFile,
+  imageError,
 }: {
   editor: LabelEditor
+  onImageFile(file: File): Promise<void>
+  imageError: string | null
   /**
-   * Last word on where a new element lands, applied to every draft below.
-   *
-   * The drafts describe the element the button promises; this decides where that
-   * lands given the state of the view — today, a counter-rotation when the canvas
-   * is turned. Keeping it a function of the caller's means the toolbar knows
-   * nothing about the canvas, and the geometry is unit-testable on its own.
+   * Places the drafts made by the toolbar without exposing the canvas view.
+   * Image placement is handled by `onImageFile`, shared with native Paste.
    */
-  place?: (draft: DraftElement) => DraftElement
+  place(draft: DraftElement): DraftElement
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [symbolsOpen, setSymbolsOpen] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
 
-  const add = (element: DraftElement) => editor.addElement(place ? place(element) : element)
-
-  async function onFile(file: File | undefined) {
-    if (!file) return
-    setUploadError(null)
-    try {
-      const assetId = await putAsset(file)
-      // Photo by default. A photograph thresholded flat collapses to a few black
-      // blobs — unrecognisable, and not obviously a *setting* being wrong. Line
-      // art dithered is merely a bit noisy, and still plainly the right picture.
-      // So the failure this default cannot cause is the worse of the two, and the
-      // Render select in the Inspector switches modes either way.
-      add({
-        kind: 'image',
-        assetId,
-        mode: 'photo',
-        fit: 'contain',
-        x: 2,
-        y: 2,
-        widthMm: 20,
-        heightMm: 20,
-        rotation: 0,
-      })
-    } catch (error) {
-      setUploadError(error instanceof Error ? error.message : String(error))
-    }
-  }
+  const add = (element: DraftElement) => editor.addElement(place(element))
 
   return (
     <div className="toolbar">
@@ -211,7 +183,8 @@ export function Toolbar({
           accept="image/*"
           hidden
           onChange={(e) => {
-            void onFile(e.target.files?.[0])
+            const file = e.target.files?.[0]
+            if (file) void onImageFile(file)
             e.target.value = ''
           }}
         />
@@ -297,7 +270,11 @@ export function Toolbar({
         </button>
       </div>
 
-      {uploadError && <p className="error">{uploadError}</p>}
+      {imageError && (
+        <p className="error" role="alert">
+          {imageError}
+        </p>
+      )}
 
       {symbolsOpen && (
         <div className="symbols">
