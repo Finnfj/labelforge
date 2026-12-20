@@ -9,7 +9,7 @@ exports[`what the BLE driver writes for > a label asked for with a speed 1`] = `
 
 exports[`what the BLE driver writes for > a label asked for without a gap seek 1`] = `
 [
-  "1f 80 02 20 1f 70 02 08 00 00 00 00 00 00 1f c0 01 00 1f 11 51 1f 10 00 08 00 10 00 00 00 10 28 91 fb cf f0 9f 22 48 a1 f6 ff 00 11 50 3f c1 1f 12 20 00 1f c0 01 01",
+  "1f 80 02 20 1f 70 02 08 00 00 00 00 00 00 1f c0 01 00 1f 11 51 1f 10 00 08 00 10 00 00 00 10 28 91 fb cf f0 9f 22 48 a1 f6 ff 00 11 50 3f c1 1f c0 01 01",
   "1f 11 50",
 ]
 `;
@@ -139,7 +139,6 @@ exports[`what the virtual printer writes for > a label asked for without a gap s
   "1f c0 01 00  # startPrintJob",
   "1f 11 51  # alignPaperStart",
   "1f 10 00 08 00 10 00 00 00 10 28 91 fb cf f0 9f 22 48 a1 f6 ff 00 11 50 3f c1",
-  "1f 12 20 00  # locate",
   "1f c0 01 01  # stopPrintJob",
   "1f 11 50  # alignPaperEnd",
 ]

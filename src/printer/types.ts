@@ -70,14 +70,9 @@ export interface PrintSettings {
   stock: Stock
   copies: number
   /**
-   * Seek the label boundary at the end of the job.
-   *
-   * On for a label, which is the captured vendor sequence and what keeps
-   * successive labels registered. Off for anything printed to move paper a
-   * measured distance — the diagnostics feed, whose whole purpose is to advance
-   * by exactly the millimetres asked for. That tool used to send the full
-   * sequence and so fed 2 mm and then sought the gap, which is not a feed and
-   * makes stepping the paper to find the gap impossible.
+   * By default x2 seeks the label boundary in the last band of each copy,
+   * keeping successive labels registered as in the captured vendor sequence.
+   * Set to `false` to skip the seek in every band, as the Diagnostics blank feed does.
    */
   seekGap?: boolean
   /**
