@@ -102,6 +102,42 @@ const qr = (over: Partial<QrElement> = {}): QrElement => ({
   ...over,
 })
 
+describe('codes layered over a photo', () => {
+  const cases = [
+    { name: 'linear barcode', code: barcode(), decode: decodeLinear },
+    { name: 'QR code', code: qr(), decode: decodeQr },
+  ]
+
+  it.each(cases)('keeps the $name readable on top of a black photo', async ({ code, decode }) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 8
+    const ctx = canvas.getContext('2d')!
+    ctx.fillRect(0, 0, 8, 8)
+    const options = { resolveAsset: async () => canvas.toDataURL() }
+    const doc = docWith(code, 40, 26)
+    const photo = {
+      id: 'photo',
+      kind: 'image',
+      assetId: 'black',
+      mode: 'photo',
+      fit: 'stretch',
+      x: 0,
+      y: 0,
+      widthMm: 40,
+      heightMm: 26,
+      rotation: 0,
+      z: 0,
+    } as const
+    doc.elements.push(photo)
+    const exposed = await rasterize(doc, options)
+    expect(decode(exposed.bitmap)).toBe(code.value)
+
+    doc.elements = [code, { ...photo, z: 2 }]
+    const covered = await rasterize(doc, options)
+    expect(covered.bitmap.data.every((byte) => byte === 0xff)).toBe(true)
+  })
+})
+
 describe('linear barcodes survive the full render pipeline', () => {
   const cases: Array<[string, BarcodeElement, number, number]> = [
     ['code128', barcode({ symbology: 'code128', value: 'ABC123' }), 40, 20],

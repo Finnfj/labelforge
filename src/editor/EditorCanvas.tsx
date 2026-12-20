@@ -4,7 +4,8 @@ import type { BarcodeElement, ElementPatch, LabelDoc, TextElement } from '../mod
 import { elementsInDrawOrder } from '../model/labelDoc'
 import { dotsToMm, dotsToPt, mmToDots, ptToDots } from '../model/units'
 import { ensureDocumentFonts } from '../render/fonts'
-import { toFabricObject, type AssetResolver } from '../render/toFabric'
+import { createLayerCanvas } from '../render/layerCanvas'
+import { toFabricObject, type AssetResolver, type ImageBackdrop } from '../render/toFabric'
 
 /** Fabric objects carry the id of the document element they represent. */
 type TaggedObject = FabricObject & { elementId?: string }
@@ -198,10 +199,21 @@ export function EditorCanvas({
       if (cancelled || canvasRef.current !== canvas) return
 
       const built: TaggedObject[] = []
+      let layers: ReturnType<typeof createLayerCanvas> | undefined
+      const readImageBackdrop: ImageBackdrop = (...args) => {
+        if (!layers) {
+          layers = createLayerCanvas(widthDots, heightDots)
+          for (const object of built) layers.draw(object)
+        }
+        return layers.readBackdrop(...args)
+      }
       for (const element of elementsInDrawOrder(doc)) {
         let object: TaggedObject | null = null
         try {
-          object = (await toFabricObject(element, { resolveAsset })) as TaggedObject | null
+          object = (await toFabricObject(element, {
+            resolveAsset,
+            readImageBackdrop,
+          })) as TaggedObject | null
         } catch {
           // A code whose value cannot be encoded (half-typed EAN, bad check
           // digit) must not blank the whole canvas while the user is still
@@ -212,6 +224,7 @@ export function EditorCanvas({
         object.elementId = element.id
         object.set({ lockScalingFlip: true })
         if (element.locked) object.set({ selectable: false, evented: false })
+        layers?.draw(object)
         built.push(object)
       }
       if (cancelled || canvasRef.current !== canvas) return
@@ -227,7 +240,7 @@ export function EditorCanvas({
     return () => {
       cancelled = true
     }
-  }, [doc, selectedId, epoch, resolveAsset])
+  }, [doc, selectedId, epoch, resolveAsset, widthDots, heightDots])
 
   return (
     <div

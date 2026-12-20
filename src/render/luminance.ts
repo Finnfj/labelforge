@@ -20,14 +20,3 @@ export function toLuminance(rgba: Uint8ClampedArray | Uint8Array, pixelCount: nu
   }
   return out
 }
-
-/** Alpha channel as a coverage mask, used to decide which layer owns a pixel. */
-export function toAlphaMask(
-  rgba: Uint8ClampedArray | Uint8Array,
-  pixelCount: number,
-  cutoff = 127,
-): Uint8Array {
-  const out = new Uint8Array(pixelCount)
-  for (let i = 0; i < pixelCount; i++) out[i] = rgba[i * 4 + 3] > cutoff ? 1 : 0
-  return out
-}

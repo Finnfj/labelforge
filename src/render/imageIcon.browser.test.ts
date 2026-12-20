@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rasterize } from './rasterize'
 import { unpack1bpp } from './pack1bpp'
+import { getDot } from '../model/bitmap'
 import { ICONS, findIcon, iconToSvg } from './icons'
 import { createEmptyDoc, type LabelDoc, type LabelElement } from '../model/labelDoc'
 
@@ -85,6 +86,86 @@ describe('icons', () => {
 })
 
 describe('images', () => {
+  it('lets saved layer order decide whether an opaque white photo or a shape covers the overlap', async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 8
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, 8, 8)
+    const options = { resolveAsset: async () => canvas.toDataURL() }
+
+    const doc = docWith({ kind: 'image', assetId: 'white', mode: 'photo', fit: 'stretch', z: 2 })
+    const photo = doc.elements[0]
+    const shape = {
+      id: 'shape',
+      kind: 'shape',
+      shape: 'rect',
+      filled: true,
+      strokeMm: 0,
+      x: 2,
+      y: 2,
+      widthMm: 20,
+      heightMm: 20,
+      rotation: 0,
+      z: 1,
+    } as const
+
+    doc.elements = [photo, shape]
+    const front = await rasterize(doc, options)
+    expect(getDot(front.bitmap, 80, 80)).toBe(false)
+
+    doc.elements = [{ ...photo, z: 0 }, shape]
+    const back = await rasterize(doc, options)
+    expect(getDot(back.bitmap, 80, 80)).toBe(true)
+  })
+
+  it.each(['photo', 'lineart'] as const)(
+    'blends a partially transparent %s with what is beneath it before binarising',
+    async (mode) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 48
+      canvas.height = 24
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(16, 0, 16, 24)
+      ctx.fillStyle = 'rgb(100 100 100 / 50%)'
+      ctx.fillRect(32, 0, 16, 24)
+
+      const doc = docWith({
+        kind: 'image',
+        assetId: 'alpha',
+        mode,
+        ditherStrength: 0,
+        fit: 'stretch',
+        widthMm: 6,
+        heightMm: 3,
+      })
+      doc.elements.push({
+        id: 'lower',
+        kind: 'shape',
+        shape: 'rect',
+        filled: true,
+        strokeMm: 0,
+        x: 2,
+        y: 2,
+        widthMm: 6,
+        heightMm: 1.5,
+        rotation: 0,
+        z: 0,
+      })
+
+      const { bitmap } = await rasterize(doc, { resolveAsset: async () => canvas.toDataURL() })
+      // The top half of each stripe lies over ink; the bottom lies over bare stock.
+      expect([24, 40, 56].map((x) => getDot(bitmap, x, 22))).toEqual([true, false, true])
+      expect([24, 40, 56].map((x) => getDot(bitmap, x, 34))).toEqual([false, false, false])
+
+      doc.elements[0].rotation = 180
+      const rotated = await rasterize(doc, { resolveAsset: async () => canvas.toDataURL() })
+      expect([24, 40, 56].map((x) => getDot(rotated.bitmap, x, 22))).toEqual([true, false, true])
+      expect([24, 40, 56].map((x) => getDot(rotated.bitmap, x, 34))).toEqual([false, false, false])
+    },
+  )
+
   it('renders line art as ink', async () => {
     const doc = docWith({ kind: 'image', assetId: 'square', mode: 'lineart', fit: 'contain' })
     const { bitmap } = await rasterize(doc, { resolveAsset })
@@ -123,25 +204,6 @@ describe('images', () => {
     expect(distinctRowsInside(photo)).toBeGreaterThan(1)
   })
 
-  it('dithers a photo per image, so the tone plane has nothing left to do', async () => {
-    // The dither now runs in `applyImageTone`, at the image's own dot size. The
-    // proof is that the *element's* own pixels are already scattered before the
-    // shared tone plane ever sees them — which the row-variation check below
-    // demonstrates, and which the idempotency test in render.test.ts pins from
-    // the other side.
-    const { bitmap } = await rasterize(
-      docWith({ kind: 'image', assetId: 'ramp', mode: 'photo', fit: 'stretch' }),
-      { resolveAsset },
-    )
-    const bits = unpack1bpp(bitmap)
-    // Every value is 0 or 1 by construction; what matters is that a mid-grey
-    // column is *mixed* rather than uniformly one or the other.
-    const column = 80
-    const values = new Set<number>()
-    for (let y = 40; y < 140; y++) values.add(bits[y * bitmap.widthDots + column])
-    expect(values.size).toBe(2)
-  })
-
   it('honours the per-image dither algorithm', async () => {
     const render = async (dither: 'floyd-steinberg' | 'atkinson' | 'bayer') =>
       unpack1bpp(
@@ -159,8 +221,6 @@ describe('images', () => {
   })
 
   it('lets two photos on one label dither differently', async () => {
-    // The whole reason the dither moved out of the shared tone plane: that plane
-    // is single-pass, so before this it was one algorithm for the entire label.
     const doc = docWith({ kind: 'image', assetId: 'ramp', mode: 'photo', fit: 'stretch' }, 60, 30)
     doc.elements = [
       { ...doc.elements[0], id: 'a', dither: 'bayer' },

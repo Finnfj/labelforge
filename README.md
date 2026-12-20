@@ -115,9 +115,9 @@ above. Then run `npm run check` from the worktree.
 - `docs/adr/` — the decisions the protocol forced, one short record each
 - `GLOSSARY.md` — the words for jobs, bands, seeks and the rest, used the same way
   everywhere
-- `docs/RENDERING.md` — how a document becomes dots: the two-plane rasteriser, the
-  dithering controls with guidance on choosing between them, and how text is loaded
-  and rendered
+- `docs/RENDERING.md` — how a document becomes dots: saved layer order, image
+  controls, and how text is loaded and rendered
+- `CHANGELOG.md` — release notes, including changes that affect existing labels
 - `docs/THIRD_PARTY.md` — dependencies, provenance and licensing
 
 ### Layout

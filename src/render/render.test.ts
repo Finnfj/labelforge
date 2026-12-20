@@ -5,8 +5,7 @@ import { pack1bpp, unpack1bpp } from './pack1bpp'
 import { padToHead, LabelTooWideError } from './padToHead'
 import { threshold } from './threshold'
 import { dither, floydSteinberg } from './dither'
-import { composite } from './composite'
-import { toLuminance, toAlphaMask } from './luminance'
+import { toLuminance } from './luminance'
 
 const bitsFrom = (rows: string[]): { bits: Uint8Array; w: number; h: number } => {
   const w = rows[0].length
@@ -117,11 +116,6 @@ describe('luminance', () => {
     const rgba = Uint8ClampedArray.from([0, 0, 0, 128])
     expect(toLuminance(rgba, 1)[0]).toBeCloseTo(128, -1)
   })
-
-  it('reports coverage from alpha', () => {
-    const rgba = Uint8ClampedArray.from([0, 0, 0, 0, 0, 0, 0, 200])
-    expect(Array.from(toAlphaMask(rgba, 2))).toEqual([0, 1])
-  })
 })
 
 describe('threshold', () => {
@@ -145,22 +139,6 @@ describe('floydSteinberg', () => {
     const h = 16
     expect(floydSteinberg(new Uint8Array(w * h).fill(0), w, h).every((v) => v === 1)).toBe(true)
     expect(floydSteinberg(new Uint8Array(w * h).fill(255), w, h).every((v) => v === 0)).toBe(true)
-  })
-
-  /*
-   * This is what lets the dither move into `toFabric.applyImageTone` without the
-   * tone plane in `rasterize` undoing it: the plane pass still runs, but over
-   * pixels that are already 0 or 255, where it is the identity. If this ever
-   * stops holding, per-image dithering silently gets diffused a second time.
-   */
-  it('is idempotent over an already-binary plane', () => {
-    const w = 32
-    const h = 32
-    const source = new Uint8Array(w * h)
-    for (let i = 0; i < source.length; i++) source[i] = (i * 7) % 5 === 0 ? 0 : 255
-    const once = floydSteinberg(source, w, h)
-    const binary = Uint8Array.from(once, (v) => (v === 1 ? 0 : 255))
-    expect(Array.from(floydSteinberg(binary, w, h))).toEqual(Array.from(once))
   })
 })
 
@@ -238,16 +216,5 @@ describe('dither', () => {
     expect(tile(0, 1)).toBe(tile(0, 0))
     // ...and it is a real pattern, not a flat field.
     expect(new Set(tile(0, 0).split('')).size).toBe(2)
-  })
-})
-
-describe('composite', () => {
-  it('lets white crisp content knock out the photo beneath it', () => {
-    // Crisp plane: a white pixel (bit 0) that *is* covered by the mask.
-    // OR-ing the planes would let the photo's black dot win and the text vanish.
-    const crispBits = Uint8Array.from([0, 1, 0])
-    const crispMask = Uint8Array.from([1, 1, 0])
-    const toneBits = Uint8Array.from([1, 1, 1])
-    expect(Array.from(composite(crispBits, crispMask, toneBits))).toEqual([0, 1, 1])
   })
 })
