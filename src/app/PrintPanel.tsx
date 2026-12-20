@@ -48,9 +48,8 @@ function describeFont(family: string): string {
  *
  * A job larger than the printer's read-ahead is one it starts printing before it
  * has read the gap seek at the end, so the label cannot register itself. Where the
- * raster is compressed, the only lever on that size is how the photograph is
- * dithered — text and codes threshold to runs that compress to nothing however
- * large the label is.
+ * raster is compressed, changing how the photo is dithered can reduce job size
+ * without changing the rest of the design.
  *
  * Ordered dithering is the big win, roughly four times smaller, but it is a
  * visibly different picture: a regular grid rather than diffused grain. Reducing
@@ -422,9 +421,8 @@ export function PrintPanel({
                   <strong>{fittingRemedy.rung.label.toLowerCase()}</strong> brings the same label to{' '}
                   {kb(fittingRemedy.assessment.bytes)} KB, within the{' '}
                   {kb(assessment.bandBudgetBytes)} KB sent as one job, so it registers itself
-                  without going out in bands. The cost is {fittingRemedy.rung.describe}. This is the
-                  mildest change that fits: the picture is the only thing on a label whose size is a
-                  choice, since text and codes compress to almost nothing however large it is.{' '}
+                  without going out in bands. This is the mildest photo setting change that fits.
+                  The cost is {fittingRemedy.rung.describe}.{' '}
                   <button
                     className="linklike"
                     onClick={() =>
@@ -439,8 +437,8 @@ export function PrintPanel({
                 <p>
                   Nothing on the tone list would get it under the line &mdash; even ordered
                   dithering leaves {kb(remedy.assessment.bytes)} KB against the{' '}
-                  {kb(assessment.bandBudgetBytes)} KB sent as one job. This picture has too much
-                  fine detail to compress, so splitting is the only route.
+                  {kb(assessment.bandBudgetBytes)} KB sent as one job. With the current design, the
+                  label still prints in bands.
                 </p>
               )}
 

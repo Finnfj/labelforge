@@ -11,7 +11,7 @@ images into a separate plane above or below other elements.
 flowchart TD
     D["Saved label"] --> O["Visible elements in saved order"]
     O --> F["toFabricObject(): shared geometry and image tone"]
-    F --> C["Draw over lower layers"]
+    F --> C["Pattern intermediate text shades, then draw over lower layers"]
     C -->|"Backdrop for the next image"| F
     C --> DS["Box-average to one sample per dot"]
     DS --> TH["Threshold over bare stock"]
@@ -31,7 +31,7 @@ The print rasteriser draws the stack at **3×**, then averages coverage in
 premultiplied space and thresholds it at one sample per dot. This estimates glyph
 coverage more accurately than rendering directly at 203 dpi. The editor samples
 image backdrops at the same scale, independently of its display zoom. The final
-print threshold keeps glyphs and code modules sharp without dithering the label.
+print threshold keeps edges sharp without dithering the composed label.
 
 ## Dithering, and its parameters
 
@@ -87,6 +87,19 @@ density in the Print panel. Density affects the whole label, including text that
 already fine.
 
 ## Text
+
+### Shade in the Inspector
+
+Select a text element, then drag **Shade** or focus it and use the arrow keys.
+**0%** is black (the default for new and older labels), and **100%** is white.
+Shade edits are undoable and are kept in saved labels and JSON exports.
+
+The editor shows an opaque gray. In the **Crisp dots** print preview, intermediate
+shades show a stable pattern of black and blank dots, limited to the lettering.
+Blank dots leave bare stock, even over a dark photo; a photo moved in front can
+cover the lettering. The same pattern rule applies at every font size, without
+thickening or darkening small text. The **Thermal simulation** mode estimates how
+heat could spread beyond those dots on paper.
 
 ### The load-before-rasterise rule
 

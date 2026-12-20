@@ -22,18 +22,16 @@ export type ImageBackdrop = (image: FabricImage, width: number, height: number) 
 export interface RenderContext {
   resolveAsset?: AssetResolver
   readImageBackdrop?: ImageBackdrop
+  /** Draw intermediate text shades in black so their mask matches black text. */
+  forPrint?: boolean
 }
 
 /**
  * The single translation from document elements to Fabric objects.
  *
- * The interactive editor and the print rasteriser both go through this function,
- * which is the whole reason the preview can be trusted: there is no second code
- * path that could drift. The editor displays the same objects at a canvas zoom;
- * the rasteriser renders them at zoom 1, where one canvas unit is one printer dot.
- *
- * Ink is always black. A thermal head has one colour, and letting users pick
- * others would only produce greys that threshold unpredictably.
+ * The interactive editor and the print rasteriser share this geometry. Text
+ * fill is opaque gray in the editor; at print time intermediate shades are
+ * rendered as black and white dots within the same glyphs.
  */
 const INK = '#000000'
 
@@ -51,7 +49,7 @@ export async function toFabricObject(
 ): Promise<FabricObject | null> {
   switch (element.kind) {
     case 'text':
-      return textToFabric(element)
+      return textToFabric(element, context.forPrint)
     case 'shape':
       return shapeToFabric(element)
     case 'barcode':
@@ -299,8 +297,10 @@ class BoxedTextbox extends Textbox {
   }
 }
 
-function textToFabric(element: TextElement): Textbox {
+function textToFabric(element: TextElement, forPrint = false): Textbox {
   const heightDots = mmToDots(element.heightMm)
+  const shade = element.shade ?? 0
+  const gray = forPrint && shade < 100 ? 0 : Math.round((shade / 100) * 255)
   const textbox = new BoxedTextbox(element.text, {
     ...placement(element, mmToDots(element.widthMm), heightDots),
     width: mmToDots(element.widthMm),
@@ -310,7 +310,7 @@ function textToFabric(element: TextElement): Textbox {
     fontStyle: element.italic ? 'italic' : 'normal',
     textAlign: element.align,
     lineHeight: element.lineHeight ?? 1.16,
-    fill: INK,
+    fill: `rgb(${gray}, ${gray}, ${gray})`,
     // No stroke: a stroked glyph at 203 dpi thickens into an unreadable blob.
     strokeWidth: 0,
     splitByGrapheme: false,

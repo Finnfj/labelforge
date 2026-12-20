@@ -39,6 +39,8 @@ export interface TextElement extends ElementBase {
   bold?: boolean
   italic?: boolean
   align: TextAlign
+  /** Opaque shade as a percentage: 0 (the default) is black, 100 is white. */
+  shade?: number
   lineHeight?: number
   /** Shrink to fit the box rather than overflowing it. */
   autoShrink?: boolean
@@ -151,16 +153,8 @@ export interface LabelDoc {
 export type ToneChoice = Pick<ImageElement, 'dither' | 'ditherStrength'>
 
 /**
- * The photographs on a label, which are the only elements whose size is a choice.
- *
- * Everything else on a label is text, codes or shapes, and those are thresholded
- * to a handful of runs that compress to nothing. A photograph is dithered, and how
- * it is dithered decides the compressed size of the whole raster by a factor of
- * three or four — which in turn decides whether the printer reads the job in full
- * and registers the label itself. See docs/PROTOCOL.md.
- *
- * Line art is excluded deliberately: it is thresholded, not dithered, so there is
- * nothing to trade, and dithering it would wreck the one thing it is for.
+ * The photographs on a label, which the print panel can offer to re-dither to
+ * reduce the compressed job size. This leaves line art and text shade unchanged.
  */
 export function photoElementIds(doc: LabelDoc): string[] {
   return doc.elements.filter((e) => e.kind === 'image' && e.mode === 'photo').map((e) => e.id)

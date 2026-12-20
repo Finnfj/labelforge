@@ -78,8 +78,8 @@ export interface SkippedElement {
 /**
  * Turn a document into the exact bitmap the printer will receive.
  *
- * Draw in the same saved order as the editor. Each image uses its own tone
- * settings, and the final threshold keeps glyphs and barcode modules sharp.
+ * Draw in the same saved order as the editor. Images use their own tone
+ * settings, and shaded text receives a dot pattern before it is layered.
  */
 export async function rasterize(
   doc: LabelDoc,
@@ -103,6 +103,7 @@ export async function rasterize(
     const object = await toFabricObject(element, {
       resolveAsset: options.resolveAsset,
       readImageBackdrop: layers.readBackdrop,
+      forPrint: true,
     }).catch((error: unknown) => {
       // Report unrenderable elements instead of leaving a stale, printable preview.
       skipped.push({
@@ -112,7 +113,7 @@ export async function rasterize(
       })
       return null
     })
-    if (object) layers.draw(object)
+    if (object) layers.draw(object, element.kind === 'text' ? element.shade : undefined)
   }
   const rgba = layers.readPixels()
   const sampled = scale === 1 ? rgba : boxDownsample(rgba, widthDots, heightDots, scale)

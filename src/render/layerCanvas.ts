@@ -1,4 +1,5 @@
 import { util, type FabricObject } from 'fabric'
+import { textShadeTile, TEXT_SHADE_TILE_SIZE } from './dither'
 import type { ImageBackdrop } from './toFabric'
 
 // Sampling at an odd scale gives a better coverage estimate without shifting dot-centred stems.
@@ -17,6 +18,40 @@ function canvasContext(width: number, height: number): CanvasRenderingContext2D 
 export function createLayerCanvas(width: number, height: number, scale = 1) {
   const ctx = canvasContext(width * scale, height * scale)
   ctx.scale(scale, scale)
+  let glyphs: CanvasRenderingContext2D | undefined
+  let tile: CanvasRenderingContext2D | undefined
+
+  function drawShadedText(object: FabricObject, shade: number) {
+    glyphs ??= canvasContext(width * scale, height * scale)
+    const side = TEXT_SHADE_TILE_SIZE
+    tile ??= canvasContext(side * scale, side * scale)
+    const bits = textShadeTile(shade)
+    for (let y = 0; y < side; y++) {
+      for (let x = 0; x < side; x++) {
+        tile.fillStyle = bits[y * side + x] ? '#000' : '#fff'
+        tile.fillRect(x * scale, y * scale, scale, scale)
+      }
+    }
+
+    glyphs.clearRect(0, 0, glyphs.canvas.width, glyphs.canvas.height)
+    glyphs.save()
+    glyphs.scale(scale, scale)
+    object.render(glyphs)
+    glyphs.restore()
+
+    // Replace the glyph color, not its coverage. Each group of supersamples
+    // gets one dot's color, including opaque white over any lower layer.
+    glyphs.globalCompositeOperation = 'source-in'
+    const pattern = glyphs.createPattern(tile.canvas, 'repeat')
+    if (!pattern) throw new Error('Could not create text shade pattern')
+    glyphs.fillStyle = pattern
+    glyphs.fillRect(0, 0, glyphs.canvas.width, glyphs.canvas.height)
+    glyphs.globalCompositeOperation = 'source-over'
+    ctx.save()
+    ctx.resetTransform()
+    ctx.drawImage(glyphs.canvas, 0, 0)
+    ctx.restore()
+  }
 
   const readBackdrop: ImageBackdrop = (image, w, h) => {
     const backdrop = canvasContext(w, h)
@@ -29,7 +64,10 @@ export function createLayerCanvas(width: number, height: number, scale = 1) {
   }
 
   return {
-    draw: (object: FabricObject) => object.render(ctx),
+    draw: (object: FabricObject, shade = 0) => {
+      if (shade > 0 && shade < 100) drawShadedText(object, shade)
+      else object.render(ctx)
+    },
     readBackdrop,
     readPixels: () => ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height).data,
   }
