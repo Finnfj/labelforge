@@ -98,6 +98,14 @@ code that looks right on screen and will not scan on paper.
 npx playwright install chromium   # once, for the browser tier
 ```
 
+### Worktrees
+
+Run `npm ci` from the root of each Git worktree instead of linking or copying
+`node_modules` from another checkout. This gives Vite a complete local install,
+including bundled fonts, inside the worktree's serving root. Playwright reuses its
+browser cache across worktrees; if Chromium is missing, run the install command
+above. Then run `npm run check` from the worktree.
+
 ## Documentation
 
 - `docs/PROTOCOL.md` — the wire protocol: GATT profile, command set, raster format,
