@@ -101,6 +101,8 @@ it.skipIf(server.browser !== 'chromium' || !server.config.browser.headless)(
     const pasteShortcut = '{ControlOrMeta>}v{/ControlOrMeta}'
     const png = await pngFile()
 
+    // Chromium requires a focused document for clipboard writes even if the
+    // loopback origin already has permission.
     await page.getByRole('heading', { name: 'Design', exact: true }).click()
     await navigator.clipboard.write([
       new ClipboardItem({
@@ -155,6 +157,9 @@ it('pastes an image upright in the turned editor and removes it with one Undo', 
     editorOrientation.value = 'vertical'
     editorOrientation.dispatchEvent(new Event('change', { bubbles: true }))
   })
+
+  // Turning can resize the stage. Let its ResizeObserver update fit zoom before pasting.
+  await settle()
 
   const data = new DataTransfer()
   data.items.add(await pngFile())

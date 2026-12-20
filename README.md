@@ -98,6 +98,9 @@ code that looks right on screen and will not scan on paper.
 npx playwright install chromium   # once, for the browser tier
 ```
 
+For native clipboard tests, see the [paste smoke test](src/app/App.paste.browser.test.tsx)
+for its Chromium headless-shell guard and focused-page setup.
+
 ### Worktrees
 
 Run `npm ci` from the root of each Git worktree instead of linking or copying
