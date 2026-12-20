@@ -1,9 +1,15 @@
 import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { userEvent } from 'vitest/browser'
+import { commands, page, server, userEvent } from 'vitest/browser'
 import App from './App'
 import '../index.css'
+
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    grantClipboardPermissions(): Promise<void>
+  }
+}
 
 let root: Root
 let host: HTMLDivElement
@@ -85,6 +91,42 @@ async function copyRectangle() {
     )
   })
 }
+
+// Use the Chromium headless shell's in-memory clipboard, not the desktop clipboard.
+it.skipIf(server.browser !== 'chromium' || !server.config.browser.headless)(
+  'pastes a clipboard image into the editor and only text into the Name field',
+  async () => {
+    await commands.grantClipboardPermissions()
+    const pastedName = 'Shipping label'
+    const pasteShortcut = '{ControlOrMeta>}v{/ControlOrMeta}'
+    const png = await pngFile()
+
+    await page.getByRole('heading', { name: 'Design', exact: true }).click()
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        'text/plain': new Blob([pastedName], { type: 'text/plain' }),
+        'image/png': png,
+      }),
+    ])
+    await act(async () => userEvent.keyboard(pasteShortcut))
+    await expectPastedImage()
+    await act(async () => button('Undo').click())
+
+    const name = page.getByRole('textbox', { name: 'Name', exact: true })
+    const originalName = (name.element() as HTMLInputElement).value
+    await name.click()
+    await act(async () => {
+      await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}')
+      await userEvent.keyboard(pasteShortcut)
+    })
+    await expect.element(name).toHaveValue(pastedName)
+    expect(inspectorField('Render')).toBeUndefined()
+
+    await act(async () => button('Undo').click())
+    await expect.element(name).toHaveValue(originalName)
+    expect(button('Undo').disabled).toBe(true)
+  },
+)
 
 it('reports a corrupt first image without inserting another image or the copied element', async () => {
   await copyRectangle()

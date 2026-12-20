@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
-import { playwright } from '@vitest/browser-playwright'
+import { defineBrowserCommand, playwright } from '@vitest/browser-playwright'
 
 export default defineConfig({
   // Relative base so the same build works on a GitHub Pages project site
@@ -50,6 +50,15 @@ export default defineConfig({
             provider: playwright(),
             headless: true,
             instances: [{ browser: 'chromium' }],
+            commands: {
+              grantClipboardPermissions: defineBrowserCommand(async ({ context, frame }) => {
+                const { hostname, origin } = new URL((await frame()).url())
+                if (!['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
+                  throw new Error('Clipboard permissions are only granted on loopback')
+                }
+                await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+              }),
+            },
           },
         },
       },
