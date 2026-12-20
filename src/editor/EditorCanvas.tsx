@@ -4,7 +4,7 @@ import type { BarcodeElement, ElementPatch, LabelDoc, TextElement } from '../mod
 import { elementsInDrawOrder } from '../model/labelDoc'
 import { dotsToMm, dotsToPt, mmToDots, ptToDots } from '../model/units'
 import { ensureDocumentFonts } from '../render/fonts'
-import { createLayerCanvas } from '../render/layerCanvas'
+import { createLayerCanvas, LABEL_SUPERSAMPLE } from '../render/layerCanvas'
 import { toFabricObject, type AssetResolver, type ImageBackdrop } from '../render/toFabric'
 
 /** Fabric objects carry the id of the document element they represent. */
@@ -202,7 +202,7 @@ export function EditorCanvas({
       let layers: ReturnType<typeof createLayerCanvas> | undefined
       const readImageBackdrop: ImageBackdrop = (...args) => {
         if (!layers) {
-          layers = createLayerCanvas(widthDots, heightDots)
+          layers = createLayerCanvas(widthDots, heightDots, LABEL_SUPERSAMPLE)
           for (const object of built) layers.draw(object)
         }
         return layers.readBackdrop(...args)

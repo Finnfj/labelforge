@@ -29,8 +29,9 @@ Where no content is drawn, that backdrop is bare stock.
 
 The print rasteriser draws the stack at **3×**, then averages coverage in
 premultiplied space and thresholds it at one sample per dot. This estimates glyph
-coverage more accurately than rendering directly at 203 dpi. The final threshold
-keeps glyphs and code modules sharp without applying a second dither to the label.
+coverage more accurately than rendering directly at 203 dpi. The editor samples
+image backdrops at the same scale, independently of its display zoom. The final
+print threshold keeps glyphs and code modules sharp without dithering the label.
 
 ## Dithering, and its parameters
 

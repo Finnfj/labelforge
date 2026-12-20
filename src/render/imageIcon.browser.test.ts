@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rasterize } from './rasterize'
 import { unpack1bpp } from './pack1bpp'
-import { getDot } from '../model/bitmap'
+import { getDot, type PackedBitmap } from '../model/bitmap'
 import { ICONS, findIcon, iconToSvg } from './icons'
 import { createEmptyDoc, type LabelDoc, type LabelElement } from '../model/labelDoc'
 
@@ -123,13 +123,15 @@ describe('images', () => {
     'blends a partially transparent %s with what is beneath it before binarising',
     async (mode) => {
       const canvas = document.createElement('canvas')
-      canvas.width = 48
+      canvas.width = 64
       canvas.height = 24
       const ctx = canvas.getContext('2d')!
       ctx.fillStyle = '#fff'
       ctx.fillRect(16, 0, 16, 24)
       ctx.fillStyle = 'rgb(100 100 100 / 50%)'
       ctx.fillRect(32, 0, 16, 24)
+      ctx.fillStyle = 'rgb(200 200 200 / 75%)'
+      ctx.fillRect(48, 0, 16, 24)
 
       const doc = docWith({
         kind: 'image',
@@ -137,7 +139,7 @@ describe('images', () => {
         mode,
         ditherStrength: 0,
         fit: 'stretch',
-        widthMm: 6,
+        widthMm: 8,
         heightMm: 3,
       })
       doc.elements.push({
@@ -148,21 +150,24 @@ describe('images', () => {
         strokeMm: 0,
         x: 2,
         y: 2,
-        widthMm: 6,
+        widthMm: 8,
         heightMm: 1.5,
         rotation: 0,
         z: 0,
       })
 
-      const { bitmap } = await rasterize(doc, { resolveAsset: async () => canvas.toDataURL() })
-      // The top half of each stripe lies over ink; the bottom lies over bare stock.
-      expect([24, 40, 56].map((x) => getDot(bitmap, x, 22))).toEqual([true, false, true])
-      expect([24, 40, 56].map((x) => getDot(bitmap, x, 34))).toEqual([false, false, false])
+      const options = { resolveAsset: async () => canvas.toDataURL() }
+      const samples = (bitmap: PackedBitmap, y: number) =>
+        [24, 40, 56, 72].map((x) => getDot(bitmap, x, y))
+      const { bitmap } = await rasterize(doc, options)
+      // Over black, the two partial-alpha stripes blend to about 50 and 150.
+      expect(samples(bitmap, 22)).toEqual([true, false, true, false])
+      expect(samples(bitmap, 34)).toEqual([false, false, false, false])
 
       doc.elements[0].rotation = 180
-      const rotated = await rasterize(doc, { resolveAsset: async () => canvas.toDataURL() })
-      expect([24, 40, 56].map((x) => getDot(rotated.bitmap, x, 22))).toEqual([true, false, true])
-      expect([24, 40, 56].map((x) => getDot(rotated.bitmap, x, 34))).toEqual([false, false, false])
+      const rotated = await rasterize(doc, options)
+      expect(samples(rotated.bitmap, 22)).toEqual([false, true, false, true])
+      expect(samples(rotated.bitmap, 34)).toEqual([false, false, false, false])
     },
   )
 

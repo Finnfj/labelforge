@@ -1,15 +1,13 @@
 import { elementsInDrawOrder, type LabelDoc } from '../model/labelDoc'
 import { mmToDots } from '../model/units'
 import { appendBlankRows, type PackedBitmap } from '../model/bitmap'
-import { drawLayers, type SkippedElement } from './drawLayers'
-import type { AssetResolver } from './toFabric'
+import { createLayerCanvas, LABEL_SUPERSAMPLE } from './layerCanvas'
+import { toFabricObject, type AssetResolver } from './toFabric'
 import { toLuminance } from './luminance'
 import { threshold } from './threshold'
 import { ensureDocumentFonts } from './fonts'
 import { pack1bpp } from './pack1bpp'
 import { padToHead, type HeadAlign } from './padToHead'
-
-export type { SkippedElement } from './drawLayers'
 
 export interface RasterizeOptions {
   /**
@@ -46,12 +44,6 @@ export interface RasterizeOptions {
   feedAfterDots?: number
 }
 
-/**
- * Sampling glyphs at 3× gives a better coverage estimate before thresholding
- * than font hinting at 203 dpi. The odd scale keeps dot-centred stems centred.
- */
-const SUPERSAMPLE = 3
-
 export interface RasterizeResult {
   bitmap: PackedBitmap
   labelWidthDots: number
@@ -77,6 +69,12 @@ export interface RasterizeResult {
   fontFallbacks: string[]
 }
 
+export interface SkippedElement {
+  id: string
+  kind: string
+  reason: string
+}
+
 /**
  * Turn a document into the exact bitmap the printer will receive.
  *
@@ -98,14 +96,25 @@ export async function rasterize(
   // canvas, so it resolved instantly with every face still unloaded.
   const fontFallbacks = await ensureDocumentFonts(doc)
 
-  const scale = Math.max(1, Math.round(options.supersample ?? SUPERSAMPLE))
-  const { rgba, skipped } = await drawLayers(
-    elementsInDrawOrder(doc),
-    widthDots,
-    heightDots,
-    scale,
-    options.resolveAsset,
-  )
+  const scale = Math.max(1, Math.round(options.supersample ?? LABEL_SUPERSAMPLE))
+  const layers = createLayerCanvas(widthDots, heightDots, scale)
+  const skipped: SkippedElement[] = []
+  for (const element of elementsInDrawOrder(doc)) {
+    const object = await toFabricObject(element, {
+      resolveAsset: options.resolveAsset,
+      readImageBackdrop: layers.readBackdrop,
+    }).catch((error: unknown) => {
+      // Report unrenderable elements instead of leaving a stale, printable preview.
+      skipped.push({
+        id: element.id,
+        kind: element.kind,
+        reason: error instanceof Error ? error.message : String(error),
+      })
+      return null
+    })
+    if (object) layers.draw(object)
+  }
+  const rgba = layers.readPixels()
   const sampled = scale === 1 ? rgba : boxDownsample(rgba, widthDots, heightDots, scale)
   const bits = threshold(
     toLuminance(sampled, widthDots * heightDots),

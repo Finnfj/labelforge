@@ -1,6 +1,9 @@
 import { util, type FabricObject } from 'fabric'
 import type { ImageBackdrop } from './toFabric'
 
+// Sampling at an odd scale gives a better coverage estimate without shifting dot-centred stems.
+export const LABEL_SUPERSAMPLE = 3
+
 function canvasContext(width: number, height: number): CanvasRenderingContext2D {
   const canvas = document.createElement('canvas')
   canvas.width = width
