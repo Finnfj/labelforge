@@ -21,7 +21,7 @@ import { planBands } from './splitJob'
  *   and the planner gives up the take-up's rows instead. The three decisions —
  *   rows skipped, blank rows led with, retract sent — are made here together, so
  *   they cannot disagree.
- * - **Gap seek** only in the last band; two would cost a blank label.
+ * - **Gap seek** only in the last band unless disabled; two would cost a blank label.
  * - **Tear-off advance** once, after the last band, as a write of its own.
  * - **Wait.** The printer takes no job while it is working on one, so each band
  *   but the last waits to be reported done before the next goes; silence there
@@ -42,10 +42,7 @@ export function planX2Print(bitmap: PackedBitmap, settings: PrintSettings): Prin
     const framing = printJobFraming({
       ...framingSettings,
       alignStart: i === 0 || closeSeam,
-      // Overrides `settings.seekGap`, so a print asked for without a seek still
-      // seeks in its last band. That is what both drivers did before this plan
-      // existed, and the plan was introduced without changing a byte on the wire.
-      seekGap: last,
+      seekGap: last && settings.seekGap !== false,
     })
     return {
       parts: [

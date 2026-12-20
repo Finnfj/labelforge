@@ -38,6 +38,8 @@ const RETRACT = '1f 11 51'
 const SEEK_GAP = '1f 12 20 00'
 const TEAR_OFF = '1f 11 50'
 
+const boundarySeeks = (job: PlannedJob) => commands(job).filter((c) => c.startsWith('1f 12 '))
+
 describe('planX2Print', () => {
   it('is the vendor app print sequence for a label that fits, gap seek included', () => {
     // Transcribed from an HCI capture of the vendor Android app; see
@@ -78,16 +80,38 @@ describe('planX2Print', () => {
     ])
   })
 
-  it('splits a label too big to seek, and only the last band seeks', () => {
-    // Splitting is the only thing that registers a label this size (ADR 0001). Two
-    // seeks would cost a blank label: the first registers the roll, the second runs
-    // a full pitch to the next gap.
+  it.each<{ mode: string; settings: Partial<PrintSettings>; seek: string }>([
+    { mode: 'on by default', settings: {}, seek: SEEK_GAP },
+    {
+      mode: 'explicitly enabled on black-mark stock',
+      settings: { seekGap: true, stock: 'black-mark' },
+      seek: '1f 12 30 00',
+    },
+  ])('seeks only in the last band of each copy when $mode', ({ settings, seek }) => {
+    // Splitting registers a label this size (ADR 0001); a second seek would
+    // run a full pitch to the next gap or mark.
     const bitmap = noisyBitmap(384, 360)
     expect(encodeImage(bitmap).length).toBeGreaterThan(SEEK_SAFE_JOB_BYTES)
-    const jobs = plan(bitmap)
-    expect(jobs.length).toBeGreaterThan(1)
-    for (const job of jobs.slice(0, -1)) expect(commands(job)).not.toContain(SEEK_GAP)
-    expect(commands(jobs.at(-1)!)).toContain(SEEK_GAP)
+    const { copies } = planOf(bitmap, { ...settings, copies: 2 })
+    expect(copies).toHaveLength(2)
+    for (const { jobs } of copies) {
+      expect(jobs.length).toBeGreaterThan(1)
+      for (const job of jobs.slice(0, -1)) expect(boundarySeeks(job)).toEqual([])
+      expect(boundarySeeks(jobs.at(-1)!)).toEqual([seek])
+    }
+  })
+
+  it.each([
+    { label: 'single-band label', bitmap: () => checkerboard(64, 16), split: false },
+    { label: 'split label', bitmap: () => noisyBitmap(384, 360), split: true },
+  ])('omits every boundary seek for a $label when disabled', ({ bitmap, split }) => {
+    const { copies } = planOf(bitmap(), { copies: 2, seekGap: false })
+    expect(copies).toHaveLength(2)
+    for (const { jobs } of copies) {
+      if (split) expect(jobs.length).toBeGreaterThan(1)
+      else expect(jobs).toHaveLength(1)
+      for (const job of jobs) expect(boundarySeeks(job)).toEqual([])
+    }
   })
 
   it('leaves a label that already fits as a single job', () => {

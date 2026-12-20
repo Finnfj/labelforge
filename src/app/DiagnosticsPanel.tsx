@@ -363,10 +363,10 @@ export function DiagnosticsPanel({
             <p className="hint">
               <strong>Feed by printing blank</strong> is the one that works. Every dedicated motion
               command on this firmware is acknowledged and then ignored, but a print job does move
-              paper — so an all-white raster of the requested height advances the paper by exactly
-              that much and fires no dots. The gap seek is left out of this one, so it advances what
-              you ask and no more. Use it to step the paper until the gap sits where you want it,
-              then read the millimetres off.
+              paper without firing any dots when the raster is all white. The raster uses the
+              requested height, and the job skips the gap seek but still sends the retract and
+              tear-off advance commands. Measure the paper movement when using this to step to a
+              gap.
             </p>
             <h4 className="subhead">Try a command where commands work</h4>
             <div className="row">

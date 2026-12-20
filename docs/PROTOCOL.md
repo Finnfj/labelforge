@@ -311,7 +311,8 @@ that each encode under the limit. The bands go out one at a time, each waiting f
 `4F 4B`, because the printer accepts no job while it is working on one; only the last
 band carries the gap seek, and the tear-off advance happens once at the end. A raster
 under the limit is one band, so small labels are unaffected. `splitForSeek`, on by
-default.
+default. With `seekGap: false`, no band seeks the boundary; retract and tear-off
+advance are unchanged.
 
 **The seam is closed** (`closeSplitSeam`, on by default). Each band after the first
 retracts in its preamble and leads with blank rows. Per boundary, the take-up adds 8
