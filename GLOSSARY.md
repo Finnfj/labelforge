@@ -119,3 +119,8 @@ captured from the vendor app, or taken from a third party.
 **Layer order**:
 The saved back-to-front order of label elements. It decides what covers what in
 both the editor and print, regardless of how an element’s tone is rendered.
+
+**Text shade**:
+The opaque gray of a text element, from 0% black to 100% white. In print, it is
+expressed as a mix of black dots and bare stock within the lettering.
+_Avoid_: opacity

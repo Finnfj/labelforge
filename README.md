@@ -35,7 +35,9 @@ Working today:
   self-register — at any label height, which the vendor app itself manages only on
   short stock
 - Label documents in millimetres, with stock presets and gap/continuous paper
-- Text, rectangles, ellipses and lines
+- Text, rectangles, ellipses and lines. Select text and use **Shade** in the
+  Inspector (0% black to 100% white). The editor shows gray; **Crisp dots** in the
+  print preview shows the actual pattern of black dots and bare stock.
 - Three bundled typefaces chosen for 203 dpi — Fira Sans, Archivo Narrow and
   JetBrains Mono, all OFL 1.1 — so a label prints the same on every machine,
   plus your own font files if you have them. The old `sans-serif`/`serif`/`monospace`

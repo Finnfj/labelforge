@@ -1,14 +1,8 @@
 import type { DitherAlgorithm } from '../model/labelDoc'
 
 /**
- * Reduce greyscale to one bit per dot, for photographs only.
- *
- * A thermal head prints one bit per dot, so a photo thresholded flat comes out as
- * a few black blobs. Trading spatial resolution for apparent tone is the only way
- * to make one legible, and there is more than one way to make that trade.
- *
- * Never run any of this over text, barcodes or QR codes: the scattered dots
- * destroy the sharp module edges a scanner relies on.
+ * Reduce a photograph's greyscale to one bit per dot. Never dither code
+ * modules: the scattered dots destroy the sharp edges a scanner relies on.
  */
 
 export interface DitherOptions {
@@ -68,15 +62,23 @@ const ATKINSON: Kernel = [
  * what a thermal head under- or over-prints most unpredictably. The regular
  * texture also survives the head's bleed, where a diffusion pattern smears.
  */
-const BAYER_8 = buildBayer8()
+const BAYER_8 = buildBayer(8)
+export const TEXT_SHADE_TILE_SIZE = 16
+const BAYER_TEXT = buildBayer(TEXT_SHADE_TILE_SIZE)
 
-function buildBayer8(): Uint8Array {
+/** A fixed 1-bit tile for text; 256 ranks let every whole percentage differ. */
+export function textShadeTile(shade: number): Uint8Array {
+  const whiteDots = Math.round((shade / 100) * BAYER_TEXT.length)
+  return BAYER_TEXT.map((rank) => (rank < whiteDots ? 0 : 1))
+}
+
+function buildBayer(side: number): Uint8Array {
   // Recursive construction: each level quadruples the matrix from the last.
   let matrix = [
     [0, 2],
     [3, 1],
   ]
-  for (let size = 2; size < 8; size *= 2) {
+  for (let size = 2; size < side; size *= 2) {
     const next: number[][] = []
     for (let y = 0; y < size * 2; y++) next.push(new Array<number>(size * 2).fill(0))
     for (let y = 0; y < size; y++) {

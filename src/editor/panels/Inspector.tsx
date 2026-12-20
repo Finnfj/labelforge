@@ -169,6 +169,18 @@ export function Inspector({ editor }: { editor: LabelEditor }) {
               />
               <span>Bold</span>
             </label>
+            <label className="field">
+              <span>Shade</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={element.shade ?? 0}
+                aria-valuetext={`${element.shade ?? 0}%`}
+                onChange={(e) => set({ shade: e.target.valueAsNumber })}
+              />
+              <em aria-hidden="true">{element.shade ?? 0}%</em>
+            </label>
           </div>
           {(element as TextElement).fontSizePt < 6 && (
             <p className="warn">

@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { rasterize } from './rasterize'
 import { getDot } from '../model/bitmap'
-import { createEmptyDoc, type LabelDoc, type LabelElement } from '../model/labelDoc'
+import {
+  createEmptyDoc,
+  withElementShifted,
+  type LabelDoc,
+  type LabelElement,
+} from '../model/labelDoc'
 import { unpack1bpp } from './pack1bpp'
+import { toPreviewImage } from './preview'
 import { LabelTooWideError } from './padToHead'
 
 // As main.tsx loads them. Without this the bundled families are not declared and
@@ -45,6 +51,110 @@ function firstInkRow(bits: Uint8Array, width: number, height: number): number {
   }
   return -1
 }
+
+describe('text shade in print', () => {
+  const lettering = {
+    kind: 'text',
+    text: 'WIDE LETTERS',
+    fontFamily: 'JetBrains Mono',
+    fontSizePt: 16,
+    align: 'left',
+    x: 2,
+    y: 2,
+    widthMm: 38,
+    heightMm: 8,
+    z: 2,
+  } as const
+
+  it('uses opaque black and blank dots within the glyphs in saved layer order', async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 8
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#191919'
+    ctx.fillRect(0, 0, 8, 8)
+    const options = { resolveAsset: async () => canvas.toDataURL() }
+    const photo = {
+      kind: 'image',
+      mode: 'photo',
+      assetId: 'dark',
+      fit: 'stretch',
+      widthMm: 40,
+      heightMm: 12,
+      z: 1,
+    } as const
+    const renderOverPhoto = (shade: number) =>
+      rasterize(docWith([{ ...lettering, shade }, photo], 40, 12), options)
+
+    const { bitmap: photoOnly } = await rasterize(docWith([photo], 40, 12), options)
+    const { bitmap: black } = await renderOverPhoto(0)
+    const { bitmap: white } = await renderOverPhoto(100)
+    const { bitmap: gray } = await renderOverPhoto(50)
+    expect(black.data).not.toEqual(white.data)
+    expect(black.data).not.toEqual(gray.data)
+    expect(white.data).not.toEqual(gray.data)
+    expect((await renderOverPhoto(50)).bitmap.data).toEqual(gray.data)
+
+    const darkDots = unpack1bpp(photoOnly)
+    const whiteDots = unpack1bpp(white)
+    const grayDots = unpack1bpp(gray)
+    const preview = toPreviewImage(gray)
+    let clearedByWhite = 0
+    let clearedByGray = 0
+    for (let i = 0; i < darkDots.length; i++) {
+      if (darkDots[i] && !whiteDots[i]) clearedByWhite++
+      if (darkDots[i] && !grayDots[i]) {
+        clearedByGray++
+        expect(whiteDots[i]).toBe(0)
+      }
+    }
+    const previewDots = preview.data.filter((_, i) => i % 4 === 0)
+    expect(previewDots).toEqual(Uint8ClampedArray.from(grayDots, (dot) => (dot ? 0 : 255)))
+    expect(clearedByWhite).toBeGreaterThan(100)
+    expect(clearedByGray / clearedByWhite).toBeGreaterThan(0.35)
+    expect(clearedByGray / clearedByWhite).toBeLessThan(0.65)
+    expect(getDot(gray, 4, 4)).toBe(getDot(photoOnly, 4, 4))
+
+    for (const shade of [50, 100]) {
+      const frontDoc = withElementShifted(
+        docWith([{ ...lettering, shade }, photo], 40, 12),
+        'e1',
+        1,
+      )
+      expect((await rasterize(frontDoc, options)).bitmap.data).toEqual(photoOnly.data)
+    }
+  })
+
+  it('retains the selected shade for small text without thickening the glyphs', async () => {
+    const render = async (shade?: number) =>
+      unpack1bpp(
+        (
+          await rasterize(
+            docWith([
+              { ...lettering, text: 'Small lettering across the label', fontSizePt: 5, shade },
+            ]),
+          )
+        ).bitmap,
+      )
+    const black = await render(0)
+    const gray = await render(50)
+    const light = await render(85)
+    const ink = (bits: Uint8Array) => bits.reduce((total, dot) => total + dot, 0)
+    expect(await render()).toEqual(black)
+    expect(ink(await render(100))).toBe(0)
+    expect(ink(gray) / ink(black)).toBeGreaterThan(0.35)
+    expect(ink(gray) / ink(black)).toBeLessThan(0.65)
+    expect(ink(light)).toBeGreaterThan(0)
+    expect(ink(light)).toBeLessThan(ink(gray))
+    expect(
+      light.every((dot, i) => dot <= gray[i]),
+      '85% ink stays within the 50% pattern',
+    ).toBe(true)
+    expect(
+      gray.every((dot, i) => dot <= black[i]),
+      '50% ink stays within the black glyphs',
+    ).toBe(true)
+  })
+})
 
 describe('rasterize geometry', () => {
   it('places a 10 mm inset at dot column 80', async () => {

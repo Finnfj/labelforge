@@ -34,6 +34,7 @@ const textElement = z.object({
   bold: z.boolean().optional(),
   italic: z.boolean().optional(),
   align: z.enum(['left', 'center', 'right']),
+  shade: z.number().int().min(0).max(100).optional(),
   lineHeight: z.number().positive().optional(),
   autoShrink: z.boolean().optional(),
 })

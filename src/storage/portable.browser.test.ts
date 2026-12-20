@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { exportDoc, importDoc, ImportError } from './templates'
+import {
+  deleteTemplate,
+  exportDoc,
+  importDoc,
+  ImportError,
+  listTemplates,
+  saveTemplate,
+} from './templates'
 import { putAsset, getAsset } from './assets'
 import { deleteFont, getFont, putFont } from './fonts'
 import { createEmptyDoc, type LabelDoc, type TextElement } from '../model/labelDoc'
@@ -46,6 +53,29 @@ describe('portable export and import', () => {
     const doc = sampleDoc()
     const { doc: restored } = await importDoc(await exportDoc(doc))
     expect(restored).toEqual(doc)
+  })
+
+  it('preserves text shade in a saved template and in exported label JSON', async () => {
+    const doc = sampleDoc()
+    doc.elements[0] = { ...(doc.elements[0] as TextElement), shade: 37 }
+
+    const template = await saveTemplate(doc)
+    try {
+      const reopened = (await listTemplates()).find(({ id }) => id === template.id)
+      expect(reopened?.doc.elements[0]).toMatchObject({ shade: 37 })
+      const { doc: restored } = await importDoc(await exportDoc(doc))
+      expect(restored.elements[0]).toMatchObject({ shade: 37 })
+    } finally {
+      await deleteTemplate(template.id)
+    }
+  })
+
+  it('rejects text shades outside the percentage range', async () => {
+    const doc = sampleDoc()
+    for (const shade of [-1, 101]) {
+      const invalid = { ...doc, elements: [{ ...doc.elements[0], shade }] }
+      await expect(importDoc(JSON.stringify(invalid))).rejects.toThrow(ImportError)
+    }
   })
 
   it('carries images inside the file so it stays self-contained', async () => {
