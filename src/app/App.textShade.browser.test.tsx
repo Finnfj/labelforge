@@ -1,7 +1,8 @@
-import { act } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
+import '@fontsource/fira-sans/latin-400.css'
 import App from './App'
 import '../index.css'
 
@@ -27,7 +28,13 @@ it('shows keyboard shade edits in the design and undoes them', async () => {
   }
 
   try {
-    await act(async () => root.render(<App />))
+    await act(async () =>
+      root.render(
+        <StrictMode>
+          <App />
+        </StrictMode>,
+      ),
+    )
     await act(async () => page.getByRole('button', { name: 'Text', exact: true }).click())
 
     const shade = page.getByRole('slider', { name: 'Shade', exact: true })
