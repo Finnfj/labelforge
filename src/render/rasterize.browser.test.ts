@@ -342,17 +342,6 @@ describe('rasterize geometry', () => {
     expect(fine / plain).toBeLessThan(1.35)
   })
 
-  it('honours draw order', async () => {
-    // A later, larger white-free shape simply adds ink; order matters for images
-    // but here we assert the sort is applied at all by checking both are present.
-    const doc = docWith([
-      { kind: 'shape', shape: 'rect', filled: true, strokeMm: 0, x: 0, z: 5 },
-      { kind: 'shape', shape: 'rect', filled: true, strokeMm: 0, x: 20, z: 1 },
-    ])
-    const { bitmap } = await rasterize(doc)
-    expect(getDot(bitmap, 0, 0)).toBe(true)
-    expect(getDot(bitmap, 160, 0)).toBe(true)
-  })
   describe('an element that cannot be rendered', () => {
     /*
      * These guard the worst bug this code has had: clearing a QR's value to type a

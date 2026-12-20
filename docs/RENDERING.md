@@ -3,89 +3,42 @@
 How a `LabelDoc` becomes the 1-bit bitmap the print head receives, and which knobs
 exist along the way.
 
-The short version: everything is drawn twice, onto two separate planes that are
-binarised by different rules and then merged. That is the one structural decision in
-the renderer, and every other choice here follows from it.
+The editor and print rasteriser both draw from back to front in saved layer order.
+Photo and Line art processing happens at each image’s dot size; it does not move
+images into a separate plane above or below other elements.
 
 ```mermaid
 flowchart TD
-    D["LabelDoc<br/><i>millimetres, top-left origin</i>"] --> F["toFabricObject()<br/><i>the single translation</i>"]
-    F --> S{"isToneElement()"}
-
-    S -->|"image, mode: photo"| TP["Tone plane<br/><i>rendered at 1x</i>"]
-    S -->|"text, codes, shapes, icons, line art"| CP["Crisp plane<br/><i>rendered at 3x</i>"]
-
-    CP --> DS["boxDownsample()<br/><i>premultiplied average</i>"]
-    DS --> TH["threshold(luma, 128)"]
-    CP --> AM["toAlphaMask()<br/><i>what the crisp plane covers</i>"]
-
-    TP --> NO["already 1-bit<br/><i>dithered per image upstream</i>"]
-
-    TH --> CO["composite()<br/><i>mask selects, does not OR</i>"]
-    AM --> CO
-    NO --> CO
-
-    CO --> PK["pack1bpp()<br/><i>MSB first, set bit = black</i>"]
-    PK --> PD["padToHead / clip / feed rows"]
-    PD --> EN["encodeImage()<br/><i>zlib, 1F 10 header</i>"]
-    EN --> W(["Bluetooth"])
+    D["Saved label"] --> O["Visible elements in saved order"]
+    O --> F["toFabricObject(): shared geometry and image tone"]
+    F --> C["Draw over lower layers"]
+    C -->|"Backdrop for the next image"| F
+    C --> DS["Box-average to one sample per dot"]
+    DS --> TH["Threshold over bare stock"]
+    TH --> PK["Pack bits, then pad / clip / add feed rows"]
+    PK --> P["Print preview and printer bitmap"]
 ```
 
-## Why two planes
+## Layer order and transparency
 
-A thermal head prints one bit per dot. There is no grey, so every pixel has to be
-decided one way or the other, and the right way to decide depends entirely on what
-the pixel is part of.
+Opaque pixels cover lower layers, including white pixels, which leave bare stock.
+Fully transparent pixels (including the margins from **Contain**) leave lower
+layers untouched. Partially transparent pixels blend their adjusted tone with the
+already drawn content in the image’s own dot grid before dithering or thresholding.
+Where no content is drawn, that backdrop is bare stock.
 
-- **Text, barcodes, QR, shapes, icons and line art** need a **hard threshold**. Their
-  value is in their edges: a barcode module either has a clean boundary or it does
-  not scan, and a glyph stem broken up by scattered dots reads as noise at 203 dpi.
-- **Photographs** need **dithering**. Thresholded flat, a photo collapses to a few
-  black blobs — not a worse photo, no photo at all.
-
-Running one rule over both is not a compromise, it is two failures. So
-`isToneElement()` (`src/model/labelDoc.ts`) routes each element to its own plane, and
-the planes are merged afterwards.
-
-### The crisp plane is supersampled; the tone plane is not
-
-The crisp plane renders at **3×** and is box-averaged down before thresholding
-(`CRISP_SUPERSAMPLE` in `src/render/rasterize.ts`).
-
-Since ink is pure black, thresholding white-composited luminance at 128 is really
-thresholding _coverage_ at 50% — so the result is only as good as the coverage
-estimate. Rasterising a glyph at 3× and averaging gives a truer estimate than asking
-the browser for it directly at 203 dpi, where font hinting distorts stems to fit a
-pixel grid that has nothing to do with the print head. 3 rather than 2 or 4 because
-it is odd, so a stem centred on a dot stays centred.
-
-The tone plane gains nothing from this: error diffusion consumes the greyscale it is
-handed, and a supersampled average is the same greyscale at nine times the cost.
-
-### Merging is a mask, not an OR
-
-`composite()` selects by the crisp plane's own alpha coverage rather than OR-ing the
-two planes together. The difference matters exactly once, and it matters a lot: white
-text laid over a photograph. OR-ing lets the photo's black dots win and the text
-disappears. Masking lets crisp content own its pixels outright, white included.
+The print rasteriser draws the stack at **3×**, then averages coverage in
+premultiplied space and thresholds it at one sample per dot. This estimates glyph
+coverage more accurately than rendering directly at 203 dpi. The editor samples
+image backdrops at the same scale, independently of its display zoom. The final
+print threshold keeps glyphs and code modules sharp without dithering the label.
 
 ## Dithering, and its parameters
 
-Photographs are dithered **per image**, in `applyImageTone()`
-(`src/render/toFabric.ts`), at the exact dot size the image will occupy — not once
-over the shared tone plane. A single plane-wide pass cannot honour per-image
-settings, and per-image settings are the whole point of the controls below.
-
-This is safe because error diffusion over an already-binary input reproduces it with
-zero error, so the plane-level pass in `rasterize.ts` becomes a no-op for anything
-that came through `applyImageTone`. (`render.test.ts` pins that idempotency; if it
-ever breaks, per-image dithering would silently get diffused a second time.) The
-plane pass still earns its keep for the one case that reaches it as greyscale: a
-**rotated** photo, which Fabric resamples into soft greys along its edges.
-
-A useful side effect is that the editor canvas goes through the same function, so a
-photo shows its real dithered output while you design rather than a greyscale
-stand-in.
+Photographs are dithered **per image** in `applyImageTone()`
+(`src/render/toFabric.ts`), using each image’s own settings. This gives a photograph
+its tonal detail without scattering dots into crisp elements elsewhere. The editor
+uses the same image processing, so photos are shown dithered while designing.
 
 ### The controls, per image, in the Inspector
 
@@ -190,10 +143,8 @@ bundled font is the way out, and new text elements use one by default.
 
 ## Line art
 
-`mode: lineart` skips all of the above and takes a hard threshold at the per-image
-**Threshold** value, applied in the same `applyImageTone()` before the crisp plane
-ever sees it. So by the time the plane is thresholded the pixels are already pure
-black or white and the global setting cannot second-guess them. Raise the threshold
+`mode: lineart` skips dithering. The per-image **Threshold** binarises the image
+in `applyImageTone()`, after blending against lower layers. Raise the threshold
 to catch faint lines.
 
 New images default to **photo**, because the two mistakes are not symmetric: a

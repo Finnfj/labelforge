@@ -12,12 +12,16 @@ import type {
 import { renderCode } from './barcode'
 import { dither } from './dither'
 import { findIcon, iconToDataUrl } from './icons'
+import { toLuminance } from './luminance'
 
 /** Resolves an image asset id to a URL the browser can load. */
 export type AssetResolver = (assetId: string) => Promise<string>
 
+export type ImageBackdrop = (image: FabricImage, width: number, height: number) => ImageDataArray
+
 export interface RenderContext {
   resolveAsset?: AssetResolver
+  readImageBackdrop?: ImageBackdrop
 }
 
 /**
@@ -88,10 +92,8 @@ async function iconToFabric(element: IconElement): Promise<FabricObject | null> 
  * Images are drawn into an offscreen canvas at the exact dot size they will
  * occupy, rather than handed to Fabric and scaled.
  *
- * Doing the fit ourselves keeps line art on whole-pixel boundaries, and lets
- * each image carry its own settings: both modes are binarised right here, so by
- * the time the planes are thresholded the pixels are already pure black or
- * white and nothing downstream can second-guess them.
+ * Fitting at dot size keeps line art on whole-pixel boundaries and lets each
+ * photo use its own dither tile or error diffusion pass.
  */
 async function imageToFabric(
   element: ImageElement,
@@ -112,16 +114,20 @@ async function imageToFabric(
   const { dx, dy, dw, dh } = fitRect(source.width, source.height, width, height, element.fit)
   ctx.drawImage(source, dx, dy, dw, dh)
 
-  const pixels = ctx.getImageData(0, 0, width, height)
-  applyImageTone(pixels.data, element, width, height)
-  ctx.putImageData(pixels, 0, 0)
-
-  return new FabricImage(canvas, {
+  const image = new FabricImage(canvas, {
     ...placement(element, width, height),
     scaleX: 1,
     scaleY: 1,
     imageSmoothing: false,
   })
+  const pixels = ctx.getImageData(0, 0, width, height)
+  const backdrop =
+    context.readImageBackdrop && hasPartialAlpha(pixels.data)
+      ? toLuminance(context.readImageBackdrop(image, width, height), width * height)
+      : undefined
+  applyImageTone(pixels.data, element, width, height, backdrop)
+  ctx.putImageData(pixels, 0, 0)
+  return image
 }
 
 function fitRect(
@@ -141,48 +147,37 @@ function fitRect(
   return { dx: (boxWidth - dw) / 2, dy: (boxHeight - dh) / 2, dw, dh }
 }
 
-/**
- * Binarise one image in place, in its own pixel buffer.
- *
- * Photographs are dithered *here*, per image, rather than once over the shared
- * tone plane in `rasterize.ts`. That plane pass cannot honour per-image settings
- * — two photos on one label would have to share one algorithm — and it is what
- * these controls exist to vary. Doing it here is also safe: the plane pass stays
- * where it is, and error diffusion over an already-binary input reproduces it
- * with zero error, so it becomes a no-op for anything that came through this
- * function. It still earns its keep for the one case that does reach it as
- * greyscale — a *rotated* photo, which Fabric resamples into soft greys along
- * its edges — and for that it is the right fallback.
- *
- * The happy side effect is that the editor canvas, which goes through this same
- * function, now shows a photo's real dithered output while you design rather
- * than a greyscale stand-in.
- */
+function hasPartialAlpha(data: Uint8ClampedArray): boolean {
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] > 0 && data[i] < 255) return true
+  }
+  return false
+}
+
+/** Binarise in the image's own pixel grid, without dithering other layers. */
 function applyImageTone(
   data: Uint8ClampedArray,
   element: ImageElement,
   width: number,
   height: number,
+  backdrop?: Uint8Array,
 ): void {
   const level = element.threshold ?? 128
   const contrast = contrastFactor(element.contrast ?? 0)
   const brightness = element.brightness ?? 0
   const lineart = element.mode === 'lineart'
-  // Greyscale for the dither stage; also doubles as the lineart source.
   const luma = new Uint8Array(width * height)
 
   for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-    // Fully transparent pixels are left alone below. With `contain` the letterbox
-    // bars would otherwise become opaque white and mask out whatever sits beneath
-    // the image, which is not what "fit inside this box" should mean.
     const alpha = data[i + 3] / 255
-    // Composite over white paper first, so transparency does not read as black.
-    let value =
-      (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * alpha + 255 * (1 - alpha)
+    if (alpha === 0) {
+      luma[p] = 255
+      continue
+    }
+    let value = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
     if (element.invert) value = 255 - value
-    // Tone before binarising: afterwards there are only two levels left to move.
-    value = contrast * (value - 128) + 128 + brightness
-    luma[p] = value < 0 ? 0 : value > 255 ? 255 : value
+    value = Math.min(255, Math.max(0, contrast * (value - 128) + 128 + brightness))
+    luma[p] = value * alpha + (backdrop?.[p] ?? 255) * (1 - alpha)
   }
 
   const bits = lineart

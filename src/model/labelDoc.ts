@@ -147,17 +147,6 @@ export interface LabelDoc {
   elements: LabelElement[]
 }
 
-/**
- * Elements whose edges must stay sharp, versus those that want tonal rendering.
- *
- * Only photographs belong in the tone plane. Everything else is thresholded,
- * because dithering breaks up barcode modules and glyph stems, and a dithered
- * barcode stops scanning.
- */
-export function isToneElement(element: LabelElement): boolean {
-  return element.kind === 'image' && element.mode === 'photo'
-}
-
 /** How a photograph's tone is reduced, as a patch the print panel can trial. */
 export type ToneChoice = Pick<ImageElement, 'dither' | 'ditherStrength'>
 

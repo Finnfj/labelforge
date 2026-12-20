@@ -113,3 +113,9 @@ _Avoid_: handshake (only the greeting), protocol
 **Evidence tier**:
 How a protocol fact was established: read from the vendor SDK, tested on hardware,
 captured from the vendor app, or taken from a third party.
+
+## Overlapping elements
+
+**Layer order**:
+The saved back-to-front order of label elements. It decides what covers what in
+both the editor and print, regardless of how an element’s tone is rendered.
