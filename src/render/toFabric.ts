@@ -31,7 +31,8 @@ export interface RenderContext {
  *
  * The interactive editor and the print rasteriser share this geometry. Text
  * fill is opaque gray in the editor; at print time intermediate shades are
- * rendered as black and white dots within the same glyphs.
+ * rendered as black and white dots within the same glyphs. Inverted text uses
+ * white glyphs with difference compositing in the editor.
  */
 const INK = '#000000'
 
@@ -300,7 +301,11 @@ class BoxedTextbox extends Textbox {
 function textToFabric(element: TextElement, forPrint = false): Textbox {
   const heightDots = mmToDots(element.heightMm)
   const shade = element.shade ?? 0
-  const gray = forPrint && shade < 100 ? 0 : Math.round((shade / 100) * 255)
+  const gray = element.inverted
+    ? 255
+    : forPrint && shade < 100
+      ? 0
+      : Math.round((shade / 100) * 255)
   const textbox = new BoxedTextbox(element.text, {
     ...placement(element, mmToDots(element.widthMm), heightDots),
     width: mmToDots(element.widthMm),
@@ -311,6 +316,7 @@ function textToFabric(element: TextElement, forPrint = false): Textbox {
     textAlign: element.align,
     lineHeight: element.lineHeight ?? 1.16,
     fill: `rgb(${gray}, ${gray}, ${gray})`,
+    globalCompositeOperation: element.inverted ? 'difference' : 'source-over',
     // No stroke: a stroked glyph at 203 dpi thickens into an unreadable blob.
     strokeWidth: 0,
     splitByGrapheme: false,

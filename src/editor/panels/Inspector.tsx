@@ -235,6 +235,14 @@ export function Inspector({ editor }: { editor: LabelEditor }) {
               />
               <span>Bold</span>
             </label>
+            <label className="field field--check">
+              <input
+                type="checkbox"
+                checked={Boolean(element.inverted)}
+                onChange={(e) => set({ inverted: e.target.checked })}
+              />
+              <span>Inverted</span>
+            </label>
             <label className="field">
               <span>Shade</span>
               <input
@@ -243,6 +251,7 @@ export function Inspector({ editor }: { editor: LabelEditor }) {
                 max={100}
                 value={element.shade ?? 0}
                 aria-valuetext={`${element.shade ?? 0}%`}
+                disabled={Boolean(element.inverted)}
                 onChange={(e) => set({ shade: e.target.valueAsNumber })}
               />
               <em aria-hidden="true">{element.shade ?? 0}%</em>

@@ -156,6 +156,56 @@ describe('text shade in print', () => {
   })
 })
 
+describe('inverted text in print', () => {
+  const lettering = {
+    kind: 'text',
+    text: 'WIDE LETTERS',
+    fontFamily: 'JetBrains Mono',
+    fontSizePt: 16,
+    align: 'left',
+    x: 2,
+    y: 2,
+    widthMm: 38,
+    heightMm: 8,
+    rotation: 0,
+    z: 2,
+    inverted: true,
+  } as const
+  const blackBackdrop = {
+    kind: 'shape',
+    shape: 'rect',
+    filled: true,
+    strokeMm: 0,
+    x: 0,
+    y: 0,
+    widthMm: 40,
+    heightMm: 12,
+    rotation: 0,
+    z: 1,
+  } as const
+
+  it('reverses the lettering over white stock and a black fill', async () => {
+    const onWhite = unpack1bpp((await rasterize(docWith([lettering], 40, 12))).bitmap)
+    const blackBase = unpack1bpp((await rasterize(docWith([blackBackdrop], 40, 12))).bitmap)
+    const onBlack = unpack1bpp(
+      (await rasterize(docWith([blackBackdrop, lettering], 40, 12))).bitmap,
+    )
+
+    expect(onWhite.reduce((count, dot) => count + dot, 0)).toBeGreaterThan(100)
+    expect(
+      blackBase.reduce((count, dot, index) => count + (dot && !onBlack[index] ? 1 : 0), 0),
+    ).toBeGreaterThan(100)
+  })
+
+  it('lets a higher opaque layer cover inverted lettering', async () => {
+    const coveringLayer = { ...blackBackdrop, z: 3 }
+    const covered = await rasterize(docWith([blackBackdrop, lettering, coveringLayer], 40, 12))
+    const withoutText = await rasterize(docWith([blackBackdrop, coveringLayer], 40, 12))
+
+    expect(covered.bitmap.data).toEqual(withoutText.bitmap.data)
+  })
+})
+
 describe('rasterize geometry', () => {
   it('places a 10 mm inset at dot column 80', async () => {
     const doc = docWith([{ kind: 'shape', shape: 'rect', filled: true, strokeMm: 0, x: 10, y: 0 }])
