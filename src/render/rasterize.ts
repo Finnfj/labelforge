@@ -113,7 +113,13 @@ export async function rasterize(
       })
       return null
     })
-    if (object) layers.draw(object, element.kind === 'text' ? element.shade : undefined)
+    if (object) {
+      layers.draw(
+        object,
+        element.kind === 'text' ? element.shade : undefined,
+        element.kind === 'text' && element.inverted,
+      )
+    }
   }
   const rgba = layers.readPixels()
   const sampled = scale === 1 ? rgba : boxDownsample(rgba, widthDots, heightDots, scale)
