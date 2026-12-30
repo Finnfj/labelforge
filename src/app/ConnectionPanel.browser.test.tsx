@@ -101,15 +101,22 @@ describe('printer connection control layout', () => {
         chunkSize: 128,
         probedAt: 0,
         profileId: 'p50',
-        support: 'confirmed',
+        support: 'unverified',
         profileAssumed: false,
       },
+      status: { online: true, batteryPercent: 10, labelHeightDots: null, fault: 'low-battery' },
     }
     await act(async () => renderLayout())
 
     let compact = host.querySelector<HTMLElement>('.connection-compact')
+    let fullPanel = host.querySelector<HTMLElement>('.connection-panel')
     expect(compact?.classList.contains('connection-compact--collapsed')).toBe(true)
     expect(compact?.textContent).toContain('P50')
+    expect(fullPanel?.querySelector('.facts')).not.toBeNull()
+    expect(fullPanel?.querySelector('.warn')?.textContent).toContain('10% battery')
+    expect(fullPanel?.textContent).toContain('never been tested against real hardware')
+    expect(fullPanel?.querySelector('.advanced')).not.toBeNull()
+    expect(fullPanel?.textContent).toContain('Refresh status')
 
     connection = { ...connection, state: 'disconnected', capabilities: null }
     await act(async () => renderLayout())
@@ -130,6 +137,7 @@ describe('printer connection control layout', () => {
 
   it('keeps a separate sticky control beside the full printer panel on desktop', async () => {
     await page.viewport(1280, 900)
+    connection = { ...connection, bluetoothSupported: true }
     await act(async () => renderLayout())
 
     const compact = host.querySelector<HTMLElement>('.connection-compact')
@@ -137,6 +145,8 @@ describe('printer connection control layout', () => {
     expect(compact).not.toBeNull()
     expect(fullPanel).not.toBeNull()
     expect(compact!.contains(fullPanel)).toBe(false)
+    expect(fullPanel!.querySelector('select')).not.toBeNull()
+    expect(fullPanel!.textContent).toContain('Show all Bluetooth devices')
 
     connection = {
       ...connection,
