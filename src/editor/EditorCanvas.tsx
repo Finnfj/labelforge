@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Canvas, type FabricObject } from 'fabric'
 import type { BarcodeElement, ElementPatch, LabelDoc, TextElement } from '../model/labelDoc'
 import { elementsInDrawOrder } from '../model/labelDoc'
-import { dotsToMm, dotsToPt, mmToDots, ptToDots } from '../model/units'
+import { dotsToMm, mmToDots } from '../model/units'
 import { ensureDocumentFonts } from '../render/fonts'
 import { createLayerCanvas, LABEL_SUPERSAMPLE } from '../render/layerCanvas'
 import { toFabricObject, type AssetResolver, type ImageBackdrop } from '../render/toFabric'
@@ -113,9 +113,14 @@ export function EditorCanvas({
     const readText = (event: { target?: unknown }, transient: boolean) => {
       const object = event.target as (TaggedObject & { text?: string }) | undefined
       if (!object?.elementId) return
-      handlers.current.onUpdate(object.elementId, { text: object.text ?? '' } as ElementPatch, {
-        transient,
-      })
+      handlers.current.onUpdate(
+        object.elementId,
+        {
+          text: object.text ?? '',
+          heightMm: dotsToMm(object.getScaledHeight()),
+        } as ElementPatch,
+        { transient },
+      )
     }
     // Keystrokes are transient so a sentence is one undo step, not thirty; the
     // commit happens when editing ends.
@@ -288,21 +293,7 @@ function readGeometry(object: TaggedObject, doc: LabelDoc): ElementPatch {
   }
 
   if (element?.kind === 'text') {
-    // A text element's height is a box the user set, not a measurement of the
-    // glyphs, so only a deliberate vertical resize may change it — a drag must
-    // hand it back exactly as it came. The declared value is scaled rather than
-    // re-read from the object for two reasons: millimetres round to whole dots on
-    // the way out, so a round trip through `dotsToMm` quietly truncates anything
-    // that is not a multiple of an eighth of a millimetre; and the document must
-    // not depend on Fabric agreeing about the height at all, which it owns and
-    // recomputes from the content (see `BoxedTextbox` in render/toFabric.ts).
-    const text = element as TextElement
-    ;(patch as Partial<TextElement>).heightMm = text.heightMm * scaleY
-    if (scaleY !== 1) {
-      // A vertical resize is a font-size change: the box and the type in it grow
-      // together, which is what dragging the handle looks like it is doing.
-      ;(patch as Partial<TextElement>).fontSizePt = dotsToPt(ptToDots(text.fontSizePt) * scaleY)
-    }
+    ;(patch as Partial<TextElement>).heightMm = dotsToMm(height)
   }
 
   // The scale is deliberately *not* reset here. This object is about to be replaced

@@ -109,13 +109,15 @@ export function Inspector({ editor }: { editor: LabelEditor }) {
           onChange={(widthMm) => set({ widthMm })}
           suffix="mm"
         />
-        <NumberField
-          label="Height"
-          value={element.heightMm}
-          min={0.5}
-          onChange={(heightMm) => set({ heightMm })}
-          suffix="mm"
-        />
+        {element.kind !== 'text' && (
+          <NumberField
+            label="Height"
+            value={element.heightMm}
+            min={0.5}
+            onChange={(heightMm) => set({ heightMm })}
+            suffix="mm"
+          />
+        )}
         <NumberField
           label="Rotation"
           value={element.rotation}
