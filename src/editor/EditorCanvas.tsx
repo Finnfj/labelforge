@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Canvas, type FabricObject } from 'fabric'
+import { Canvas, Rect, type FabricObject } from 'fabric'
 import type { BarcodeElement, ElementPatch, LabelDoc, TextElement } from '../model/labelDoc'
 import { elementsInDrawOrder } from '../model/labelDoc'
 import { dotsToMm, dotsToPt, mmToDots, ptToDots } from '../model/units'
 import { ensureDocumentFonts } from '../render/fonts'
 import { createLayerCanvas, LABEL_SUPERSAMPLE } from '../render/layerCanvas'
+import { headOriginDots } from '../render/padToHead'
 import { toFabricObject, type AssetResolver, type ImageBackdrop } from '../render/toFabric'
 
 /** Fabric objects carry the id of the document element they represent. */
@@ -14,10 +15,18 @@ type TaggedObject = FabricObject & {
   invertedText?: boolean
 }
 
+export interface PrintableAreaGeometry {
+  headWidthDots: number
+  padToHead: boolean
+  align: 'left' | 'center' | 'right'
+  offsetDots: number
+}
+
 export interface EditorCanvasProps {
   doc: LabelDoc
   selectedId: string | null
   zoom: number
+  printableArea?: PrintableAreaGeometry
   /**
    * Show the label turned a quarter turn, so a tall label can be worked on across
    * a wide screen.
@@ -39,6 +48,7 @@ export function EditorCanvas({
   doc,
   selectedId,
   zoom,
+  printableArea,
   turned = false,
   onSelect,
   onUpdate,
@@ -242,15 +252,17 @@ export function EditorCanvas({
       canvas.remove(...canvas.getObjects())
       for (const object of built) canvas.add(object)
       const active = built.find((o) => o.elementId === selectedId)
+      const masks = createPrintableAreaMasks(widthDots, heightDots, printableArea)
       if (active) canvas.setActiveObject(active)
       else canvas.discardActiveObject()
+      canvas.add(...masks)
       canvas.requestRenderAll()
     })()
 
     return () => {
       cancelled = true
     }
-  }, [doc, selectedId, epoch, resolveAsset, widthDots, heightDots])
+  }, [doc, selectedId, epoch, resolveAsset, widthDots, heightDots, printableArea])
 
   return (
     <div
@@ -259,6 +271,70 @@ export function EditorCanvas({
       style={{ width: shownWidth, height: shownHeight }}
     />
   )
+}
+
+function createPrintableAreaMasks(
+  widthDots: number,
+  heightDots: number,
+  geometry?: PrintableAreaGeometry,
+): Rect[] {
+  if (!geometry) return []
+
+  // Padding places the document inside the head-width raster; without padding,
+  // print uses the label's left edge and only clips its right side.
+  const originX = geometry.padToHead
+    ? headOriginDots(widthDots, geometry.headWidthDots, geometry.align, geometry.offsetDots)
+    : 0
+  const clamp = (x: number) => Math.max(0, Math.min(widthDots, x))
+  const start = clamp(-originX)
+  const end = clamp(geometry.headWidthDots - originX)
+  const ranges =
+    end <= start
+      ? [[0, widthDots]]
+      : [
+          [0, start],
+          [end, widthDots - end],
+        ]
+  const masks: Rect[] = []
+
+  for (const [left, width] of ranges) {
+    if (width <= 0) continue
+    masks.push(
+      new Rect({
+        left,
+        top: 0,
+        width,
+        height: heightDots,
+        originX: 'left',
+        originY: 'top',
+        fill: 'rgba(24, 35, 52, 0.42)',
+        strokeWidth: 0,
+        selectable: false,
+        evented: false,
+        objectCaching: false,
+      }),
+    )
+  }
+
+  for (const x of [start, end]) {
+    if (x <= 0 || x >= widthDots || (end <= start && x !== start)) continue
+    masks.push(
+      new Rect({
+        left: x - 0.75,
+        top: 0,
+        width: 1.5,
+        height: heightDots,
+        originX: 'left',
+        originY: 'top',
+        fill: '#d34a4a',
+        strokeWidth: 0,
+        selectable: false,
+        evented: false,
+        objectCaching: false,
+      }),
+    )
+  }
+  return masks
 }
 
 /**

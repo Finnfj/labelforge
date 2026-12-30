@@ -423,6 +423,7 @@ export default function App() {
                 doc={editor.doc}
                 selectedId={editor.selectedId}
                 zoom={effectiveZoom}
+                printableArea={connection.geometry}
                 turned={turned}
                 onSelect={editor.select}
                 onUpdate={editor.updateElement}
