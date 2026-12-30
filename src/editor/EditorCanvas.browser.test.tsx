@@ -21,6 +21,12 @@ let root: Root | null = null
 let host: HTMLDivElement | null = null
 let updates: Array<{ id: string; patch: Record<string, unknown>; transient?: boolean }> = []
 let canvas: Canvas | null = null
+type PrintableArea = {
+  headWidthDots: number
+  padToHead: boolean
+  align: 'left' | 'center' | 'right'
+  offsetDots: number
+}
 
 afterEach(async () => {
   await act(async () => {
@@ -31,7 +37,13 @@ afterEach(async () => {
   host = null
 })
 
-async function mount(doc: LabelDoc, zoom = 2, selectedId: string | null = null, turned = false) {
+async function mount(
+  doc: LabelDoc,
+  zoom = 2,
+  selectedId: string | null = null,
+  turned = false,
+  printableArea?: PrintableArea,
+) {
   updates = []
   canvas = null
   host = document.createElement('div')
@@ -45,6 +57,7 @@ async function mount(doc: LabelDoc, zoom = 2, selectedId: string | null = null, 
           selectedId={selectedId}
           zoom={zoom}
           turned={turned}
+          printableArea={printableArea}
           onSelect={() => {}}
           onUpdate={(id, patch, options) =>
             updates.push({
@@ -67,7 +80,12 @@ async function mount(doc: LabelDoc, zoom = 2, selectedId: string | null = null, 
 }
 
 /** Re-render the mounted editor with a new document, as a doc edit would. */
-async function rerender(doc: LabelDoc, zoom = 2, selectedId: string | null = null) {
+async function rerender(
+  doc: LabelDoc,
+  zoom = 2,
+  selectedId: string | null = null,
+  printableArea?: PrintableArea,
+) {
   await act(async () => {
     root!.render(
       <StrictMode>
@@ -75,6 +93,7 @@ async function rerender(doc: LabelDoc, zoom = 2, selectedId: string | null = nul
           doc={doc}
           selectedId={selectedId}
           zoom={zoom}
+          printableArea={printableArea}
           onSelect={() => {}}
           onUpdate={() => {}}
           onReady={(c) => {
@@ -240,6 +259,111 @@ function docWithText(): LabelDoc {
 }
 
 describe('EditorCanvas', () => {
+  it('dims the part outside the print head without changing the document geometry', async () => {
+    const doc = createEmptyDoc(50, 30)
+    doc.elements = [
+      {
+        id: 'outside',
+        kind: 'shape',
+        shape: 'rect',
+        filled: true,
+        strokeMm: 0,
+        x: 49,
+        y: 5,
+        widthMm: 1,
+        heightMm: 5,
+        rotation: 0,
+        z: 1,
+      },
+    ]
+    const geometry: PrintableArea = {
+      headWidthDots: 384,
+      padToHead: false,
+      align: 'left',
+      offsetDots: 0,
+    }
+
+    await mount(doc, 1, null, false, geometry)
+    const rendered = liveCanvas()
+    const context = rendered.getContext('2d')!
+    const pixel = (x: number, y: number) => context.getImageData(x, y, 1, 1).data
+    const outsideInkBefore = Array.from(pixel(396, 40))
+    const objectBefore = canvas!
+      .getObjects()
+      .find((object) => (object as { elementId?: string }).elementId === 'outside')!
+
+    expect(outsideInkBefore[0]).toBeGreaterThan(0)
+    expect(outsideInkBefore[0]).toBeLessThan(255)
+    expect(pixel(383, 100)[0]).toBeGreaterThan(pixel(383, 100)[1])
+    expect(doc.elements[0]).toMatchObject({ x: 49, y: 5, widthMm: 1, heightMm: 5 })
+    expect(objectBefore.left).toBeCloseTo(mmToDots(49.5))
+
+    const upper = host!.querySelector('canvas.upper-canvas') as HTMLCanvasElement
+    const rect = upper.getBoundingClientRect()
+    await act(async () => {
+      upper.dispatchEvent(
+        new MouseEvent('mousedown', {
+          clientX: rect.left + objectBefore.left!,
+          clientY: rect.top + objectBefore.top!,
+          bubbles: true,
+        }),
+      )
+      upper.dispatchEvent(
+        new MouseEvent('mouseup', {
+          clientX: rect.left + objectBefore.left!,
+          clientY: rect.top + objectBefore.top!,
+          bubbles: true,
+        }),
+      )
+    })
+    expect((canvas!.getActiveObject() as { elementId?: string } | null)?.elementId).toBe('outside')
+
+    // A connection-state change alone leaves the printable area unchanged.
+    await rerender(doc, 1, null, geometry)
+    expect(Array.from(pixel(396, 40))).toEqual(outsideInkBefore)
+
+    // Changing the head width updates the view without changing the document or
+    // moving the object.
+    await rerender(doc, 1, null, { ...geometry, headWidthDots: 400 })
+    const objectAfter = canvas!
+      .getObjects()
+      .find((object) => (object as { elementId?: string }).elementId === 'outside')!
+    expect(Array.from(pixel(396, 40))[0]).toBeLessThan(80)
+    expect(objectAfter.left).toBeCloseTo(objectBefore.left!)
+    expect(doc.elements[0]).toMatchObject({ x: 49, y: 5, widthMm: 1, heightMm: 5 })
+  })
+
+  it('uses the print alignment and offset when padding positions the label', async () => {
+    const doc = createEmptyDoc(50, 30)
+    doc.elements = [
+      {
+        id: 'near-edge',
+        kind: 'shape',
+        shape: 'rect',
+        filled: true,
+        strokeMm: 0,
+        x: 0.625,
+        y: 5,
+        widthMm: 1,
+        heightMm: 5,
+        rotation: 0,
+        z: 1,
+      },
+    ]
+
+    await mount(doc, 1, null, false, {
+      headWidthDots: 384,
+      padToHead: true,
+      align: 'center',
+      offsetDots: 4,
+    })
+
+    // Center alignment would crop the first 8 dots; the +4-dot offset leaves
+    // this element's left edge inside the same raster Preview sends.
+    const pixel = liveCanvas().getContext('2d')!.getImageData(6, 40, 1, 1).data
+    expect(pixel[0]).toBeLessThan(80)
+  })
+
   it('survives StrictMode double-mount with exactly one live canvas', async () => {
     await mount(createEmptyDoc(40, 30))
     // A shared-element integration leaves orphaned canvases behind here.
