@@ -39,8 +39,10 @@ export interface TextElement extends ElementBase {
   bold?: boolean
   italic?: boolean
   align: TextAlign
-  /** Opaque shade as a percentage: 0 (the default) is black, 100 is white. */
+  /** Remembered opaque shade: 0 (the default) is black, 100 is white. */
   shade?: number
+  /** Reverse the tones beneath the lettering, keeping shade as the remembered value. */
+  inverted?: boolean
   lineHeight?: number
   /** Shrink to fit the box rather than overflowing it. */
   autoShrink?: boolean
