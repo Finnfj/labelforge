@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DOTS_PER_MM, dotsToMm } from '../model/units'
 import { REPO_URL } from './links'
 import { DEFAULT_PROFILE } from '../printer/profiles'
@@ -36,7 +36,7 @@ export function ConnectionPanel({
   const connected = connection.state !== 'disconnected' && connection.capabilities !== null
 
   return (
-    <section className="panel">
+    <section className="panel connection-panel">
       <div className="row row--between">
         <h2>Printer</h2>
         <div className="row">
@@ -364,6 +364,78 @@ export function ConnectionPanel({
           </p>
         </div>
       </details>
+    </section>
+  )
+}
+
+export function CompactConnectionControl({ connection }: { connection: PrinterConnection }) {
+  const [collapsed, setCollapsed] = useState(false)
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 52rem)').matches)
+  const connected =
+    (connection.state === 'connected' || connection.state === 'printing') &&
+    connection.capabilities !== null
+  const unsupported = connection.kind === 'ble' && !connection.bluetoothSupported
+
+  useEffect(() => {
+    const breakpoint = window.matchMedia('(max-width: 52rem)')
+    const update = () => setNarrow(breakpoint.matches)
+    breakpoint.addEventListener('change', update)
+    return () => breakpoint.removeEventListener('change', update)
+  }, [])
+
+  useEffect(() => {
+    setCollapsed(connected && !connection.error)
+  }, [connected, connection.error])
+
+  if (narrow && collapsed && connected && connection.capabilities) {
+    const status = connection.state === 'printing' ? 'Printing' : 'Connected'
+    return (
+      <section className="connection-compact connection-compact--collapsed">
+        <button
+          className="connection-compact__status"
+          aria-label={`${status} to ${connection.capabilities.model}`}
+          aria-expanded={false}
+          onClick={() => setCollapsed(false)}
+        >
+          <strong>{connection.capabilities.model}</strong>
+          <span>{status}</span>
+        </button>
+      </section>
+    )
+  }
+
+  return (
+    <section className="connection-compact" aria-label="Printer connection">
+      <div className="connection-compact__heading">
+        <strong>Printer</strong>
+        {connected && <span>{connection.capabilities!.model}</span>}
+      </div>
+      {connection.error && (
+        <p className="error" role="alert">
+          {connection.error}
+        </p>
+      )}
+      {!connected && unsupported && <p className="hint">This browser has no Web Bluetooth.</p>}
+      <div className="connection-compact__actions">
+        {connected ? (
+          <>
+            <span className="hint">
+              {connection.state === 'printing' ? 'Printing' : 'Connected'}
+            </span>
+            <button disabled={connection.busy} onClick={() => void connection.disconnect()}>
+              Disconnect
+            </button>
+          </>
+        ) : !unsupported ? (
+          <button
+            className="primary"
+            disabled={connection.busy}
+            onClick={() => void connection.connect()}
+          >
+            {connection.busy ? 'Connecting…' : connection.kind === 'ble' ? 'Connect…' : 'Start'}
+          </button>
+        ) : null}
+      </div>
     </section>
   )
 }
