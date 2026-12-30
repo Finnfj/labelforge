@@ -8,6 +8,7 @@ import { Inspector } from '../editor/panels/Inspector'
 import { useLabelEditor } from '../editor/useLabelEditor'
 import { PrintPanel } from './PrintPanel'
 import { ConnectionPanel } from './ConnectionPanel'
+import { ConnectionLayout } from './ConnectionLayout'
 import { DiagnosticsPanel } from './DiagnosticsPanel'
 import { usePrinter } from './usePrinter'
 import { TemplatesPanel } from './TemplatesPanel'
@@ -290,87 +291,90 @@ export default function App() {
         </p>
       </header>
 
-      <ConnectionPanel connection={connection} flags={diagnostics.flags} />
+      <ConnectionLayout connection={connection}>
+        <ConnectionPanel connection={connection} flags={diagnostics.flags} />
 
-      <section className="panel">
-        <h2>Label</h2>
-        <div className="row">
-          <label className="field">
-            <span>Name</span>
-            <input value={editor.doc.name} onChange={(e) => editor.rename(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Stock</span>
-            <select
-              value={editor.doc.size.presetId ?? 'custom'}
-              onChange={(e) => {
-                if (e.target.value === 'custom') {
-                  // Keep the current dimensions and just unlock them.
-                  editor.setSize(editor.doc.size.widthMm, editor.doc.size.heightMm, undefined)
-                  return
+        <section className="panel">
+          <h2>Label</h2>
+          <div className="row">
+            <label className="field">
+              <span>Name</span>
+              <input value={editor.doc.name} onChange={(e) => editor.rename(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Stock</span>
+              <select
+                value={editor.doc.size.presetId ?? 'custom'}
+                onChange={(e) => {
+                  if (e.target.value === 'custom') {
+                    // Keep the current dimensions and just unlock them.
+                    editor.setSize(editor.doc.size.widthMm, editor.doc.size.heightMm, undefined)
+                    return
+                  }
+                  const preset = findPreset(e.target.value)
+                  if (!preset) return
+                  editor.setSize(preset.widthMm, preset.heightMm, preset.id)
+                  editor.setPaper(preset.paper)
+                }}
+              >
+                {STOCK_PRESETS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+                <option value="custom">Custom…</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Paper</span>
+              <select
+                value={editor.doc.paper.type}
+                onChange={(e) => editor.setPaper(e.target.value as 'gap' | 'continuous')}
+              >
+                <option value="gap">Gap labels</option>
+                <option value="continuous">Continuous</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Width</span>
+              <input
+                type="number"
+                step={1}
+                min={6}
+                disabled={isPreset}
+                value={editor.doc.size.widthMm}
+                onChange={(e) =>
+                  editor.setSize(Number(e.target.value) || 1, editor.doc.size.heightMm)
                 }
-                const preset = findPreset(e.target.value)
-                if (!preset) return
-                editor.setSize(preset.widthMm, preset.heightMm, preset.id)
-                editor.setPaper(preset.paper)
-              }}
-            >
-              {STOCK_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-              <option value="custom">Custom…</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>Paper</span>
-            <select
-              value={editor.doc.paper.type}
-              onChange={(e) => editor.setPaper(e.target.value as 'gap' | 'continuous')}
-            >
-              <option value="gap">Gap labels</option>
-              <option value="continuous">Continuous</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>Width</span>
-            <input
-              type="number"
-              step={1}
-              min={6}
-              disabled={isPreset}
-              value={editor.doc.size.widthMm}
-              onChange={(e) =>
-                editor.setSize(Number(e.target.value) || 1, editor.doc.size.heightMm)
-              }
-            />
-            <em>mm</em>
-          </label>
-          <label className="field">
-            <span>Height</span>
-            <input
-              type="number"
-              step={1}
-              min={6}
-              disabled={isPreset}
-              value={editor.doc.size.heightMm}
-              onChange={(e) => editor.setSize(editor.doc.size.widthMm, Number(e.target.value) || 1)}
-            />
-            <em>mm</em>
-          </label>
-        </div>
-      </section>
+              />
+              <em>mm</em>
+            </label>
+            <label className="field">
+              <span>Height</span>
+              <input
+                type="number"
+                step={1}
+                min={6}
+                disabled={isPreset}
+                value={editor.doc.size.heightMm}
+                onChange={(e) =>
+                  editor.setSize(editor.doc.size.widthMm, Number(e.target.value) || 1)
+                }
+              />
+              <em>mm</em>
+            </label>
+          </div>
+        </section>
 
-      <section className="panel">
-        <h2>Design</h2>
-        {/* Toolbar and view controls share one band: the toolbar takes the width
+        <section className="panel">
+          <h2>Design</h2>
+          {/* Toolbar and view controls share one band: the toolbar takes the width
             that is left and wraps within it, the selects keep their own column at
             the right. `min-width: 0` on the toolbar is what makes it wrap instead
             of pushing the selects off the end. */}
-        <div className="design__controls">
-          <Toolbar editor={editor} place={place} onImageFile={addImage} imageError={imageError} />
-          {/*
+          <div className="design__controls">
+            <Toolbar editor={editor} place={place} onImageFile={addImage} imageError={imageError} />
+            {/*
             Both are view controls, not document ones — hence their place here rather
             than in the label-size panel above, which is about the label itself.
             Stacked in one two-column grid so the two labels and the two selects line
@@ -381,87 +385,88 @@ export default function App() {
             question being asked. The quarter turn needed to reach it is arithmetic
             the user should not have to do.
           */}
-          <div className="views">
-            <label className="views__row">
-              <span>Zoom</span>
-              <select
-                value={String(zoom)}
-                onChange={(e) =>
-                  setZoom(e.target.value === 'fit' ? 'fit' : (Number(e.target.value) as EditZoom))
-                }
-              >
-                {!zoomIsPreset && (
-                  <option value={String(zoom)}>{Math.round(effectiveZoom * 100)}%</option>
-                )}
-                {EDIT_ZOOMS.map((z) => (
-                  <option key={z} value={z}>
-                    {z === 'fit' ? 'Fit' : `${z}×`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="views__row">
-              <span>Editor</span>
-              <select
-                value={shownAcross ? 'horizontal' : 'vertical'}
-                onChange={(e) => setTurned((e.target.value === 'horizontal') !== docAcross)}
-              >
-                <option value="vertical">Vertical</option>
-                <option value="horizontal">Horizontal</option>
-              </select>
-            </label>
+            <div className="views">
+              <label className="views__row">
+                <span>Zoom</span>
+                <select
+                  value={String(zoom)}
+                  onChange={(e) =>
+                    setZoom(e.target.value === 'fit' ? 'fit' : (Number(e.target.value) as EditZoom))
+                  }
+                >
+                  {!zoomIsPreset && (
+                    <option value={String(zoom)}>{Math.round(effectiveZoom * 100)}%</option>
+                  )}
+                  {EDIT_ZOOMS.map((z) => (
+                    <option key={z} value={z}>
+                      {z === 'fit' ? 'Fit' : `${z}×`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="views__row">
+                <span>Editor</span>
+                <select
+                  value={shownAcross ? 'horizontal' : 'vertical'}
+                  onChange={(e) => setTurned((e.target.value === 'horizontal') !== docAcross)}
+                >
+                  <option value="vertical">Vertical</option>
+                  <option value="horizontal">Horizontal</option>
+                </select>
+              </label>
+            </div>
           </div>
-        </div>
 
-        <div className="editor">
-          <div className="editor__stage" ref={stageRef}>
-            <EditorCanvas
-              doc={editor.doc}
-              selectedId={editor.selectedId}
-              zoom={effectiveZoom}
-              turned={turned}
-              onSelect={editor.select}
-              onUpdate={editor.updateElement}
-              onTextEditingChange={(editing) => {
-                canvasTextEditing.current = editing
-              }}
-              resolveAsset={resolveAssetUrl}
-            />
+          <div className="editor">
+            <div className="editor__stage" ref={stageRef}>
+              <EditorCanvas
+                doc={editor.doc}
+                selectedId={editor.selectedId}
+                zoom={effectiveZoom}
+                turned={turned}
+                onSelect={editor.select}
+                onUpdate={editor.updateElement}
+                onTextEditingChange={(editing) => {
+                  canvasTextEditing.current = editing
+                }}
+                resolveAsset={resolveAssetUrl}
+              />
+            </div>
+            <Inspector editor={editor} />
           </div>
-          <Inspector editor={editor} />
-        </div>
 
-        <Shortcuts />
-      </section>
+          <Shortcuts />
+        </section>
 
-      <TemplatesPanel doc={editor.doc} onLoad={editor.replaceDoc} />
+        <TemplatesPanel doc={editor.doc} onLoad={editor.replaceDoc} />
 
-      <PrintPanel
-        doc={editor.doc}
-        connection={connection}
-        flags={diagnostics.flags}
-        updateElement={editor.updateElement}
-      />
+        <PrintPanel
+          doc={editor.doc}
+          connection={connection}
+          flags={diagnostics.flags}
+          updateElement={editor.updateElement}
+        />
 
-      <footer className="app__footer">
-        <DiagnosticsPanel connection={connection} diagnostics={diagnostics} />
-        <span className="app__footer-links">
-          {/* The OFL asks that the licence travel with the font software, which
+        <footer className="app__footer">
+          <DiagnosticsPanel connection={connection} diagnostics={diagnostics} />
+          <span className="app__footer-links">
+            {/* The OFL asks that the licence travel with the font software, which
               shipping OFL.txt beside the files already satisfies. This link is
               so a person can actually find it. BASE_URL rather than a bare path,
               because the app is served from a subdirectory on GitHub Pages. */}
-          <a
-            href={`${import.meta.env.BASE_URL}fonts/OFL.txt`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Font licences
-          </a>
-          <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
-            Source on GitHub
-          </a>
-        </span>
-      </footer>
+            <a
+              href={`${import.meta.env.BASE_URL}fonts/OFL.txt`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Font licences
+            </a>
+            <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+              Source on GitHub
+            </a>
+          </span>
+        </footer>
+      </ConnectionLayout>
     </main>
   )
 }
