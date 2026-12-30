@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   BarcodeElement,
   DitherAlgorithm,
@@ -67,6 +67,75 @@ function NumberField({
         }}
       />
       {suffix && <em>{suffix}</em>}
+    </label>
+  )
+}
+
+function TextSizeField({
+  value,
+  onChange,
+  min,
+}: {
+  value: number
+  onChange(next: number): void
+  min: number
+}) {
+  const committedValue = Number.isFinite(value) ? Math.round(value * 100) / 100 : 0
+  const [draft, setDraft] = useState(String(committedValue))
+  const isEditing = useRef(false)
+  const lastCommittedValue = useRef(String(committedValue))
+
+  useEffect(() => {
+    if (!isEditing.current) {
+      const current = String(committedValue)
+      setDraft(current)
+      lastCommittedValue.current = current
+    }
+  }, [committedValue])
+
+  const commit = () => {
+    const parsed = draft.trim() === '' ? Number.NaN : Number(draft)
+    if (!Number.isFinite(parsed)) {
+      setDraft(lastCommittedValue.current)
+      return
+    }
+
+    const next = Math.max(min, parsed)
+    const normalized = String(Math.round(next * 100) / 100)
+    setDraft(normalized)
+    lastCommittedValue.current = normalized
+    if (next !== value) onChange(next)
+  }
+
+  return (
+    <label className="field">
+      <span>Size</span>
+      <input
+        type="number"
+        value={draft}
+        step={1}
+        min={min}
+        onFocus={() => {
+          isEditing.current = true
+          lastCommittedValue.current = String(committedValue)
+          setDraft(String(committedValue))
+        }}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          commit()
+          isEditing.current = false
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            commit()
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            setDraft(lastCommittedValue.current)
+          }
+        }}
+      />
+      <em>pt</em>
     </label>
   )
 }
@@ -140,13 +209,10 @@ export function Inspector({ editor }: { editor: LabelEditor }) {
               value={(element as TextElement).fontFamily}
               onChange={(fontFamily) => set({ fontFamily } as Partial<TextElement>)}
             />
-            <NumberField
-              label="Size"
+            <TextSizeField
               value={(element as TextElement).fontSizePt}
-              step={1}
               min={4}
               onChange={(fontSizePt) => set({ fontSizePt } as Partial<TextElement>)}
-              suffix="pt"
             />
             <label className="field">
               <span>Align</span>
