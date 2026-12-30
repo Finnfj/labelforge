@@ -5,7 +5,7 @@ import { elementsInDrawOrder } from '../model/labelDoc'
 import { dotsToMm, mmToDots } from '../model/units'
 import { ensureDocumentFonts } from '../render/fonts'
 import { createLayerCanvas, LABEL_SUPERSAMPLE } from '../render/layerCanvas'
-import { headOriginDots } from '../render/padToHead'
+import { headOriginDots, type PrintableAreaGeometry } from '../render/padToHead'
 import { toFabricObject, type AssetResolver, type ImageBackdrop } from '../render/toFabric'
 
 /** Fabric objects carry the id of the document element they represent. */
@@ -13,13 +13,6 @@ type TaggedObject = FabricObject & {
   elementId?: string
   textShade?: number
   invertedText?: boolean
-}
-
-export interface PrintableAreaGeometry {
-  headWidthDots: number
-  padToHead: boolean
-  align: 'left' | 'center' | 'right'
-  offsetDots: number
 }
 
 export interface EditorCanvasProps {

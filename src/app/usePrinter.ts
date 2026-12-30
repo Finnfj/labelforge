@@ -4,6 +4,7 @@ import { BlePrinterDriver } from '../printer/drivers/BlePrinterDriver'
 import { WebBluetoothTransport } from '../printer/transport/WebBluetoothTransport'
 import { DEFAULT_PROFILE, findProfile } from '../printer/profiles'
 import { DEFAULT_HEAD_WIDTH_DOTS } from '../model/units'
+import type { PrintableAreaGeometry } from '../render/padToHead'
 import type {
   PrinterCapabilities,
   PrinterDriver,
@@ -26,8 +27,7 @@ export type PrinterKind = 'virtual' | 'ble'
  * on the paper's edge or 4 mm inside it decides whether every label is straight
  * or shifted. So it is user configuration, established with the ruler strip.
  */
-export interface HeadGeometry {
-  headWidthDots: number
+export interface HeadGeometry extends PrintableAreaGeometry {
   /**
    * Pad the raster out to the full head width and position the label inside it.
    *
@@ -37,10 +37,6 @@ export interface HeadGeometry {
    * guessing at an alignment. The option remains for diagnosing placement, since
    * padding is the only way to address a specific head column.
    */
-  padToHead: boolean
-  align: 'left' | 'center' | 'right'
-  /** Fine adjustment in dots; 8 dots is 1 mm. May be negative. */
-  offsetDots: number
   /**
    * Blank rows fed after each label, to cross the inter-label gap.
    *

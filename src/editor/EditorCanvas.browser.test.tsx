@@ -6,6 +6,7 @@ import { act } from 'react'
 import { EditorCanvas } from './EditorCanvas'
 import { createEmptyDoc, type LabelDoc, type LabelElement } from '../model/labelDoc'
 import { mmToDots } from '../model/units'
+import type { PrintableAreaGeometry } from '../render/padToHead'
 
 /**
  * Renders the editor in a real browser, deliberately inside StrictMode.
@@ -21,12 +22,6 @@ let root: Root | null = null
 let host: HTMLDivElement | null = null
 let updates: Array<{ id: string; patch: Record<string, unknown>; transient?: boolean }> = []
 let canvas: Canvas | null = null
-type PrintableArea = {
-  headWidthDots: number
-  padToHead: boolean
-  align: 'left' | 'center' | 'right'
-  offsetDots: number
-}
 
 afterEach(async () => {
   await act(async () => {
@@ -42,7 +37,7 @@ async function mount(
   zoom = 2,
   selectedId: string | null = null,
   turned = false,
-  printableArea?: PrintableArea,
+  printableArea?: PrintableAreaGeometry,
 ) {
   updates = []
   canvas = null
@@ -84,7 +79,7 @@ async function rerender(
   doc: LabelDoc,
   zoom = 2,
   selectedId: string | null = null,
-  printableArea?: PrintableArea,
+  printableArea?: PrintableAreaGeometry,
 ) {
   await act(async () => {
     root!.render(
@@ -276,7 +271,7 @@ describe('EditorCanvas', () => {
         z: 1,
       },
     ]
-    const geometry: PrintableArea = {
+    const geometry: PrintableAreaGeometry = {
       headWidthDots: 384,
       padToHead: false,
       align: 'left',
@@ -362,6 +357,29 @@ describe('EditorCanvas', () => {
     // this element's left edge inside the same raster Preview sends.
     const pixel = liveCanvas().getContext('2d')!.getImageData(6, 40, 1, 1).data
     expect(pixel[0]).toBeLessThan(80)
+  })
+
+  it('dims the whole label when the offset moves it entirely outside the print head', async () => {
+    const doc = createEmptyDoc(40, 30)
+
+    await mount(doc, 1, null, false, {
+      headWidthDots: 384,
+      padToHead: true,
+      align: 'left',
+      offsetDots: 400,
+    })
+
+    const context = liveCanvas().getContext('2d')!
+    for (const [x, y] of [
+      [1, 1],
+      [160, 120],
+      [318, 238],
+    ]) {
+      const pixels = context.getImageData(x, y, 1, 1).data
+      expect(pixels[0]).toBeLessThan(200)
+      expect(pixels[1]).toBeLessThan(200)
+      expect(pixels[2]).toBeLessThan(200)
+    }
   })
 
   it('survives StrictMode double-mount with exactly one live canvas', async () => {

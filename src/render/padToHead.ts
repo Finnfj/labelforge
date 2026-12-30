@@ -2,6 +2,13 @@ import { createPackedBitmap, getDot, setDot, type PackedBitmap } from '../model/
 
 export type HeadAlign = 'left' | 'center' | 'right'
 
+export interface PrintableAreaGeometry {
+  headWidthDots: number
+  padToHead: boolean
+  align: HeadAlign
+  offsetDots: number
+}
+
 export class LabelTooWideError extends Error {
   constructor(labelWidthDots: number, headWidthDots: number) {
     super(`Label is ${labelWidthDots} dots wide but the print head is only ${headWidthDots}.`)
