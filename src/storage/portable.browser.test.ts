@@ -55,16 +55,16 @@ describe('portable export and import', () => {
     expect(restored).toEqual(doc)
   })
 
-  it('preserves text shade in a saved template and in exported label JSON', async () => {
+  it('preserves text shade and inversion in templates and exported label JSON', async () => {
     const doc = sampleDoc()
-    doc.elements[0] = { ...(doc.elements[0] as TextElement), shade: 37 }
+    doc.elements[0] = { ...(doc.elements[0] as TextElement), shade: 37, inverted: true }
 
     const template = await saveTemplate(doc)
     try {
       const reopened = (await listTemplates()).find(({ id }) => id === template.id)
-      expect(reopened?.doc.elements[0]).toMatchObject({ shade: 37 })
+      expect(reopened?.doc.elements[0]).toMatchObject({ shade: 37, inverted: true })
       const { doc: restored } = await importDoc(await exportDoc(doc))
-      expect(restored.elements[0]).toMatchObject({ shade: 37 })
+      expect(restored.elements[0]).toMatchObject({ shade: 37, inverted: true })
     } finally {
       await deleteTemplate(template.id)
     }

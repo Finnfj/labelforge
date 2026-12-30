@@ -8,7 +8,11 @@ import { createLayerCanvas, LABEL_SUPERSAMPLE } from '../render/layerCanvas'
 import { toFabricObject, type AssetResolver, type ImageBackdrop } from '../render/toFabric'
 
 /** Fabric objects carry the id of the document element they represent. */
-type TaggedObject = FabricObject & { elementId?: string }
+type TaggedObject = FabricObject & {
+  elementId?: string
+  textShade?: number
+  invertedText?: boolean
+}
 
 export interface EditorCanvasProps {
   doc: LabelDoc
@@ -208,7 +212,9 @@ export function EditorCanvas({
       const readImageBackdrop: ImageBackdrop = (...args) => {
         if (!layers) {
           layers = createLayerCanvas(widthDots, heightDots, LABEL_SUPERSAMPLE)
-          for (const object of built) layers.draw(object)
+          for (const object of built) {
+            layers.draw(object, object.textShade, object.invertedText)
+          }
         }
         return layers.readBackdrop(...args)
       }
@@ -227,9 +233,13 @@ export function EditorCanvas({
         }
         if (!object) continue
         object.elementId = element.id
+        if (element.kind === 'text') {
+          object.textShade = element.shade
+          object.invertedText = element.inverted
+        }
         object.set({ lockScalingFlip: true })
         if (element.locked) object.set({ selectable: false, evented: false })
-        layers?.draw(object)
+        layers?.draw(object, object.textShade, object.invertedText)
         built.push(object)
       }
       if (cancelled || canvasRef.current !== canvas) return

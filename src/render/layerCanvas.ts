@@ -17,9 +17,32 @@ function canvasContext(width: number, height: number): CanvasRenderingContext2D 
 /** A dot-space canvas independent of editor zoom, orientation and device pixel ratio. */
 export function createLayerCanvas(width: number, height: number, scale = 1) {
   const ctx = canvasContext(width * scale, height * scale)
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, width * scale, height * scale)
   ctx.scale(scale, scale)
   let glyphs: CanvasRenderingContext2D | undefined
   let tile: CanvasRenderingContext2D | undefined
+
+  function drawInvertedText(object: FabricObject) {
+    glyphs ??= canvasContext(width * scale, height * scale)
+    glyphs.clearRect(0, 0, glyphs.canvas.width, glyphs.canvas.height)
+    const compositeOperation = object.globalCompositeOperation
+    object.globalCompositeOperation = 'source-over'
+    try {
+      glyphs.save()
+      glyphs.scale(scale, scale)
+      object.render(glyphs)
+      glyphs.restore()
+    } finally {
+      object.globalCompositeOperation = compositeOperation
+    }
+
+    ctx.save()
+    ctx.resetTransform()
+    ctx.globalCompositeOperation = 'difference'
+    ctx.drawImage(glyphs.canvas, 0, 0)
+    ctx.restore()
+  }
 
   function drawShadedText(object: FabricObject, shade: number) {
     glyphs ??= canvasContext(width * scale, height * scale)
@@ -64,8 +87,9 @@ export function createLayerCanvas(width: number, height: number, scale = 1) {
   }
 
   return {
-    draw: (object: FabricObject, shade = 0) => {
-      if (shade > 0 && shade < 100) drawShadedText(object, shade)
+    draw: (object: FabricObject, shade = 0, inverted = false) => {
+      if (inverted) drawInvertedText(object)
+      else if (shade > 0 && shade < 100) drawShadedText(object, shade)
       else object.render(ctx)
     },
     readBackdrop,
