@@ -67,6 +67,10 @@ The paper on the roll, by how its labels are marked out: gap labels, continuous,
 black mark.
 _Avoid_: paper type, media
 
+**Printable area**:
+The portion of a label design that fits within the selected printer's output
+under the current print settings.
+
 **Gap seek**:
 The printer advancing paper to the next label gap, found by its own sensor.
 _Avoid_: locate, alignment, feed
@@ -124,3 +128,8 @@ both the editor and print, regardless of how an element’s tone is rendered.
 The opaque gray of a text element, from 0% black to 100% white. In print, it is
 expressed as a mix of black dots and bare stock within the lettering.
 _Avoid_: opacity
+
+**Inverted text**:
+Text whose lettering reverses the tones of the design beneath it. Content above
+it can still cover it according to the **layer order**.
+_Avoid_: negative overlay
